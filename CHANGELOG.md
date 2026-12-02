@@ -18,6 +18,8 @@ their pinned version.
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-02
+
 ### Fixed
 
 - **`apply` no longer refuses an action whose command uses `--config`,
