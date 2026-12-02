@@ -1327,7 +1327,9 @@ program name (`["actions", "add", "--device", "key", "mounted", "--", "x"]`).
 
 1. The input is checked first: anything else, or a step with `--config`,
    `--dry-run` or `--no-reload` (`APPLY_REFUSED`; `apply` itself takes them),
-   is an error, status 1.
+   is an error, status 1. Only the words before a step's first `--` are
+   checked (after it come, say, an action's command and its own options), and
+   an abbreviation argparse would accept (`--conf`, `--dry`) counts.
 2. The main file and the drop-ins are copied to a temporary folder (as
    `--dry-run` does). Each step is parsed as `main` parses a command line
    (`cli.parse_command`, with `--config` the copy) and must be an editing

@@ -1,6 +1,6 @@
 .\" Manual page for the udevmon command. Keep it in step with the CLI:
 .\" tests/test_manpages.py fails when a command or option is missing here.
-.TH UDEVMON 1 "2026-11-12" "udevmon" "User Commands"
+.TH UDEVMON 1 "2026-12-02" "udevmon" "User Commands"
 .SH NAME
 udevmon \- run your own commands when USB devices and filesystems appear or go away
 .SH SYNOPSIS
@@ -518,7 +518,10 @@ or
 .B \-\-no\-reload
 (give them to
 .B apply
-itself); only editing commands can be steps.
+itself), not even abbreviated; words after a step's
+.B \-\-
+are not options and may be anything (an action's command).
+Only editing commands can be steps.
 Nothing is written either when a file is changed by another program while the
 steps run.
 .TP

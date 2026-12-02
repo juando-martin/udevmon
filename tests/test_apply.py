@@ -87,6 +87,12 @@ class ApplyTests(unittest.TestCase):
                            ('[["devices", 3]]', "JSON array of commands"),
                            ('[["devices", "list", "--config", "/x"]]', "--config is not allowed"),
                            ('[["devices", "remove", "old", "--dry-run"]]', "--dry-run is not"),
+                           ('[["devices", "remove", "old", "--config=/x"]]', "--config is not"),
+                           ('[["--conf", "/x", "devices", "remove", "old"]]', "--config is not"),
+                           ('[["devices", "remove", "old", "--dry"]]', "--dry-run is not"),
+                           ('[["devices", "remove", "old", "--no-rel"]]', "--no-reload is not"),
+                           ('[["actions", "add", "mounted", "--config", "/x", "--", "echo"]]',
+                            "--config is not"),
                            ('[["check"]]', "not an editing command"),
                            ('[["edit"]]', "not an editing command"),
                            ('[["devices", "frobnicate"]]', "not a valid command")):
@@ -95,6 +101,15 @@ class ApplyTests(unittest.TestCase):
                 self.assertEqual(rc, 1)
                 self.assertIn(says, err)
         self.assertEqual(self.main.read_text(), BASE)
+
+    def test_refused_options_after_double_dash_belong_to_the_command(self):
+        steps = [["actions", "add", "mounted", "--device", "old", "--name", "sync",
+                  "--", "prog", "--config", "/x", "--dry-run", "--no-reload=1"]]
+        rc, out, err, reloaded = self.apply(steps)
+        self.assertEqual(rc, 0, err)
+        [action] = [a for a in C.load(self.main).actions if a.name == "sync"]
+        self.assertEqual(action.run,
+                         ("prog", "--config", "/x", "--dry-run", "--no-reload=1"))
 
     def test_a_file_changed_meanwhile_is_not_overwritten(self):
         real_run = cli._run_captured

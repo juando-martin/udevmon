@@ -18,6 +18,16 @@ their pinned version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`apply` no longer refuses an action whose command uses `--config`,
+  `--dry-run` or `--no-reload`**: a step such as `["actions", "add", ...,
+  "--", "prog", "--config", "X"]` was rejected because the words after `--`
+  were checked too; they belong to the action's command.
+- **`apply` refuses abbreviations of those options in a step**: a step starting
+  `["--conf", "X", ...]` edited file X directly, even under `apply --dry-run`,
+  and `--dry` in a step was ignored.
+
 ## [0.10.0] - 2026-11-12
 
 ### Added

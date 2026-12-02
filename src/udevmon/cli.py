@@ -161,11 +161,25 @@ def _apply_steps(text: str) -> list[list[str]]:
         raise ValueError("the input must be a JSON array of commands, each an array of "
                          'strings such as ["devices", "add", "NAME", "--match", "KEY=VALUE"]')
     for i, argv in enumerate(steps, 1):
-        refused = [w for w in argv if w.split("=", 1)[0] in APPLY_REFUSED]
+        refused = _apply_refused(argv)
         if refused:
-            raise ValueError(f"step {i}: {refused[0].split('=', 1)[0]} is not allowed in a "
+            raise ValueError(f"step {i}: {refused} is not allowed in a "
                              "step (give it to `apply` itself)")
     return steps
+
+
+def _apply_refused(argv: list[str]) -> str | None:
+    """The first ``APPLY_REFUSED`` option in a step, or None. Only the words before
+    ``--`` are options (after it comes, say, an action's command, which may well pass
+    ``--config`` to its own program); argparse also takes an abbreviation (``--conf``)."""
+    words = argv[:argv.index("--")] if "--" in argv else argv
+    for w in words:
+        name = w.split("=", 1)[0]
+        if len(name) > 2 and name.startswith("--"):
+            for option in APPLY_REFUSED:
+                if option.startswith(name):
+                    return option
+    return None
 
 
 def cmd_apply(args):
