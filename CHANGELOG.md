@@ -18,6 +18,41 @@ their pinned version.
 
 ## [Unreleased]
 
+### Added
+
+- **`udevmon gui`, a graphical interface (preview).** It shows whether the
+  daemon runs, with pause and resume; the last result of each action and a
+  failed one's output; what `check` reports; and the background service
+  (start, stop, start at login). It names what is plugged in (a stick and
+  its filesystems together, with how strongly each is recognised), edits
+  devices, tags and actions, and shows the command an action would run. A
+  shell command typed in it is stored so that values such as a drive label
+  are passed as arguments, never as shell code. It needs GTK 3
+  (`gir1.2-gtk-3.0` or `gtk3`).
+- **The GUI has a Help button**: the user guide (F1), what's new, reporting
+  a problem, and About, which shows the version and warns when the
+  background service still runs an older one.
+- **The GUI checks the daemon's protocol first** (`hello`): with a service
+  it cannot talk to, or one running an older udevmon, it says so and offers
+  **Restart** on the Background service screen.
+- **The GUI's fonts can be chosen** (**Fonts…** in its menu) for its text,
+  titles, and commands and output; they are kept in
+  `~/.config/udevmon/gui.ini`. Without a choice it uses the desktop's fonts.
+- **`udevmon gui install|uninstall`** put udevmon in the applications menu,
+  or take it out.
+- **A drop-in can name the program that owns it** with the first line
+  `# udevmon: managed by NAME`. `check` shows the owner next to the file, and
+  `check --json` gives it as `owner` in `files` (null for your own files).
+- **`udevmon files own FILE OWNER`** writes that line, creating the drop-in if
+  needed, and **`udevmon files disown FILE`** removes it. A program can set it
+  as a step of its `udevmon apply`; `version --json` lists `dropin-owner`.
+
+### Fixed
+
+- **A failed edit puts back every file it changed**, even if putting one back
+  fails (a full disk, say): the others used to stay changed. The one that
+  could not be restored keeps its `.bak`.
+
 ## [0.10.1] - 2026-12-02
 
 ### Fixed

@@ -97,12 +97,14 @@ def finding_entry(main, finding: cfgmod.Finding) -> dict:
 
 
 def file_entries(cfg: cfgmod.Config) -> list[dict]:
-    """The files read, in order, with how many entries each defines."""
+    """The files read, in order, with how many entries each defines and the program
+    that owns each (``owner``, from its first line; None for the user's own)."""
     out = []
     for f in cfg.files:
         count = {kind: sum(1 for (k, _), src in cfg.sources.items() if k == kind and src == f)
                  for kind in ("device", "tag", "action")}
         dropin = None if f == cfg.main else f.name[:-len(".toml")]
-        out.append({"file": str(f), "dropin": dropin, "devices": count["device"],
-                    "tags": count["tag"], "actions": count["action"]})
+        out.append({"file": str(f), "dropin": dropin, "owner": cfgmod.file_owner(f),
+                    "devices": count["device"], "tags": count["tag"],
+                    "actions": count["action"]})
     return out

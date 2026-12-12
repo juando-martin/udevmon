@@ -42,6 +42,9 @@ Concepts:
   in automatically. The system package `python3-tomlkit` is recent enough on
   Debian 13 and Ubuntu 24.04, but too old on Ubuntu 22.04 (it leaves stray
   lines in the file), where `pip` fetches a current one instead.
+- For the graphical interface only: GTK 3 and its GObject introspection data
+  (`gir1.2-gtk-3.0` on Debian, Ubuntu and Mint, `gtk3` on Fedora, Arch and
+  openSUSE), installed on nearly every desktop.
 
 ## Installation
 
@@ -709,6 +712,60 @@ more than once for several. Names are lowercase letters, digits and `_`.
 - When a thing matches several devices, the first one's variables are used.
 - `devices show` lists them, and `explain` shows the command with them filled in.
 
+## The graphical interface (preview)
+
+```
+udevmon gui                  open it
+udevmon gui install          put it in the applications menu
+udevmon gui uninstall        take it out again
+```
+
+The window covers the everyday work without a terminal or the file:
+
+- **Overview:** whether udevmon is running, pause and resume, the last
+  result of each action (click a failed one for its output), new things
+  plugged in that have no name yet, and what `udevmon check` reports.
+- **Plugged in now:** what is connected, each USB stick with the
+  filesystems on it. **Name it** asks for a name and how to recognise the
+  thing (labelled "only this one", "any of this model in this port" or
+  "any that looks like it", the last asking first), names its filesystems
+  too if you want, says what would then run, and opens the action editor
+  for it.
+- **Devices and tags:** rename, describe, tag, switch off ("Only through
+  tags", "Nothing") or remove a device, and change how it is recognised
+  while it is plugged in; declare tags and edit their rules.
+- **Actions** and the **action editor:** "When ... is ..., run ...", with
+  the command as a program and its words, or as a shell command. A menu
+  inserts values such as `{mountpoint}`, and the editor shows the command
+  filled in for a device that is plugged in. In a shell command the
+  values are passed as arguments, never pasted into the text, so a drive
+  label cannot run code; the editor refuses a value where the shell would
+  not use it (inside single quotes, say) and says why. **Test now** runs a
+  device's saved actions through the daemon. Timeouts, retries, locks,
+  order, detach, folder and environment are under **Advanced**.
+- **Background service:** start, stop, start at login, the menu entry, and
+  **Restart** when the service still runs an older udevmon after an update.
+
+Its **Help** button (the question mark, or F1 for the guide) opens this
+guide online, what is new, and the issue tracker; **About udevmon** there
+shows the version, and says so when the background service still runs an
+older one (restart it after an update). When the running service speaks
+a protocol the window does not, the window says so instead of failing.
+
+It uses your desktop's fonts. **Fonts…** in its menu chooses others for
+its text, its titles and its commands and output (family, style and
+size); they show at once and are kept in `~/.config/udevmon/gui.ini`,
+which only the GUI reads.
+
+It follows the running daemon live, watches the hardware itself (so the
+devices screens work without the daemon), and reads your configuration
+again whenever a file changes. It is a preview: it may still change.
+Whatever it changes goes through the same editing commands as the CLI, run
+together as one `udevmon apply`, so it keeps your comments and backups, and
+it refuses to save over a file that changed since it read it. It never changes the entries of a drop-in whose
+first line names another program as its owner (see
+[Drop-in files](#drop-in-files-configd)).
+
 ## Checking what will run
 
 `udevmon explain` answers "what would happen if this were plugged in?"
@@ -1071,6 +1128,20 @@ file and replaces or deletes it whole, without touching your `config.toml`.
   # config.d/50-kp-sync.toml
   [daemon]
   script_dir = ["~/.venvs/tools/bin"]
+  ```
+- **Say who owns it.** A program that writes a drop-in should start it with
+  the line `# udevmon: managed by NAME`. `udevmon check` then shows the owner
+  next to the file (`owner` in `check --json`), and the GUI shows the file's
+  entries without letting you change them there, so it does not fight the
+  program that rewrites the file. It is only a comment: nothing else changes.
+  `udevmon files own FILE NAME` writes that line (creating the drop-in if
+  needed), also as a step of `udevmon apply` (feature `dropin-owner`);
+  `udevmon files disown FILE` removes it, making the entries yours again.
+
+  ```toml
+  # udevmon: managed by kp-sync
+  [devices.keydisk]
+  match = { fs_uuid = "AB12-CD34" }
   ```
 - **Where things come from.** `udevmon check` lists the files it read;
   `devices list`, `tags list`, `actions list`, `show` and `explain` mark the
@@ -1446,6 +1517,7 @@ udevmon trigger DEVICE [EVENT] [--wait] [--json]
                                         run its actions now (see above)
 udevmon service install [--now]         install the systemd user service
 udevmon service uninstall               stop and remove it
+udevmon gui [install | uninstall]      the graphical interface (preview)
 udevmon completion bash | zsh | fish | install | uninstall
                     [--shell SHELL]     tab completion
 ```
@@ -1635,7 +1707,11 @@ trust the *contents* of the device without care.
   USB filter has been tested.
 - Rule values are strings, lists of them, or patterns with `*` and `?` (capitals
   ignored); there are no regular expressions. Variables belong to devices, not to tags.
-- No GUI or TUI yet; configuration is the TOML file plus the CLI.
+- The graphical interface (`udevmon gui`) is a preview and covers the
+  everyday work, not everything: `[daemon]` settings, device and tag
+  variables, excluding a device from a tag's rule, and creating or marking
+  drop-ins still need the CLI or the file. It has no tray icon and no
+  translations yet.
 
 ## Using udevmon from other programs
 
@@ -1645,7 +1721,8 @@ change is in the changelog):
 
 - the commands, their options and exit statuses;
 - the configuration format, including drop-in files that a program owns
-  (`config.d/NN-NAME.toml`);
+  (`config.d/NN-NAME.toml`), which it marks as its own with
+  `udevmon files own`;
 - what an action receives: placeholders, the `UDEVMON_*` environment
   variables and the state folder;
 - the `--json` output of `present`, `devices list|show|identify`,

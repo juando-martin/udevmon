@@ -22,10 +22,10 @@ unprivileged user.
 
 ## 2. Non-goals (v1)
 
-- No TUI/GUI (the config format and CLI are designed so one can be added).
+- No TUI; a GUI is being built (§14).
 - No root component, no udev rules installed (optional later, see §12).
 - No public protocol for other clients yet: the control socket (§8.9) is a
-  draft, used by the CLI only.
+  draft, used by the CLI and the GUI (a preview).
 - No Bluetooth / network / display sources yet (extension points exist, see §11).
 - No backwards compatibility with earlier config spellings while the tool is
   preliminary; format changes are made in place.
@@ -520,6 +520,19 @@ Rules:
   made-up action name (`TARGET-N`) uses its position `N` in that combined list.
 - Each file, and the folder when a drop-in exists, passes the ownership and
   permission check (§6).
+- **Owner.** A file whose first line is `# udevmon: managed by NAME` (a
+  comment, so the schema is unchanged; spaces and case are free) belongs to
+  the program `NAME` (`config.file_owner`); any other file is the user's own.
+  `check` prints it next to the file, and `check --json` gives it as `owner`
+  (None for the user's files) in `files`. Nothing is refused because of it:
+  the owner edits its file with the CLI as anyone would. The GUI shows such a
+  file's entries read-only (§14.4). `files own FILE OWNER` writes the line
+  (replacing an owner line already there, or creating the drop-in with only
+  it), so a program sets it as a step of its `apply` without writing
+  udevmon's files itself; feature `dropin-owner`. `OWNER` uses the name
+  characters (letters, digits, `_ . -`); the main file cannot have an owner.
+  `files disown FILE` removes the line. Both write nothing when the file
+  already says so, and the editing commands keep the line.
 - `Config.sources` maps (`device` | `tag` | `action`, name) to the file defining
   it; `Config.files` lists the files read. `check` prints them with their counts
   when there are drop-ins; `devices|tags|actions list` add `[config.d/NAME.toml]`,
@@ -868,6 +881,10 @@ udevmon edit [FILE] [--no-reload]       edit a file, checked (§8.8)
 udevmon apply [FILE] [--dry-run] [--no-reload]
                                         several edits as one (§8.10)
 udevmon version [--json]                version and feature names (§8.7)
+udevmon files own FILE OWNER [--dry-run] [--no-reload]
+                                        mark a drop-in as a program's (§6.0)
+udevmon files disown FILE [--dry-run] [--no-reload]
+                                        remove that mark
 udevmon reload                          reload the running daemon (§8.9)
 udevmon status [--json]                 the daemon and last results (§8.9)
 udevmon trigger DEVICE [EVENT] [--wait] [--json]
@@ -878,6 +895,8 @@ udevmon service install [--now] [--dest DIR]
                                         (and optionally enable it)
 udevmon service uninstall [--dest DIR]
                                         stop, disable, remove the unit
+udevmon gui                             the graphical interface (§14)
+udevmon gui install|uninstall           its applications-menu launcher
 udevmon completion bash|zsh|fish        print that shell's script
 udevmon completion install [--shell SHELL] [--dest FILE]
                                         install it for the user (§8.2)
@@ -888,7 +907,7 @@ udevmon completion uninstall [--shell SHELL] [--dest FILE]
 Global: `--config PATH`, `-v`.
 
 The editing commands (every `devices`, `tags` and `actions` sub-command but
-`list`, `show` and `identify`) also take `--no-reload` (§7) and `--dry-run`
+`list`, `show` and `identify`, and `files own|disown`) also take `--no-reload` (§7) and `--dry-run`
 (§8.7).
 
 - `--match KEY=VALUE` may be repeated. On `tags add`, repeating a key builds a
@@ -1220,9 +1239,10 @@ It edits any key, which the per-option commands do not. It has no
 
 ### 8.9 Control socket
 
-**Draft.** The protocol below is how the CLI talks to the running daemon. It
-is meant to become public, for clients such as a GUI, once a real client has
-used it (§12); until then it is internal (§11) and may change in any release.
+**Draft.** The protocol below is how the CLI and the GUI (§14) talk to the
+running daemon. It is meant to become public, for other clients, once the
+GUI, its first real client, leaves preview (§12); until then it is internal
+(§11) and may change in any release.
 
 - The daemon listens on `$XDG_RUNTIME_DIR/udevmon.sock` (mode 0600, removed on
   stop; a stale one is replaced, the lock file proving no other daemon runs).
@@ -1324,6 +1344,9 @@ used it (§12); until then it is internal (§11) and may change in any release.
 commands one change. `FILE` (default `-`, standard input) is a JSON array of
 steps, each a non-empty array of strings: an editing command's words without the
 program name (`["actions", "add", "--device", "key", "mounted", "--", "x"]`).
+The work is done by `apply.run_steps`, which Python programs such as the GUI
+(§14) call directly; it can also refuse when the files differ from the text the
+caller last read (`base`), and leaves the reload to the caller.
 
 1. The input is checked first: anything else, or a step with `--config`,
    `--dry-run` or `--no-reload` (`APPLY_REFUSED`; `apply` itself takes them),
@@ -1394,8 +1417,8 @@ no `--config-dir` or `--socket` option is needed.
 
 Nothing here is started. Ordered roughly from small to large.
 
-**Order.** Some items depend on others: a GUI and socket activation build on
-the control socket (§8.9); a declared source protocol comes before the
+**Order.** Some items depend on others: socket activation builds on the
+control socket (§8.9), as the GUI (§14) does; a declared source protocol comes before the
 `changed` event and other sources; the root udev rule comes last, as it
 changes how the daemon starts.
 
@@ -1409,7 +1432,8 @@ changes how the daemon starts.
 - A `changed` event (udev `change`, `bind`, `unbind`) and watching every
   subsystem; non-USB defaults in `scan`.
 - A public API (§11 says there is none). First the control socket (§8.9): it
-  goes under the compatibility policy (§11) once a real client has used it; a
+  goes under the compatibility policy (§11) once the GUI, its first real
+  client, leaves preview; a
   D-Bus front end forwarding to it remains possible for desktop clients (D-Bus
   alone was rejected: the session bus can be missing, §7.4.1). Most reusable
   in Python: the event layer (`events`, `sources/`), USB and mount events
@@ -1434,7 +1458,7 @@ setup.py                          version from git (§13.1)
 src/udevmon/{__init__,__main__,cli,config,configedit,edit,events,
              matching,engine,actions,daemon,control,notify,session,
              state,scan,service,completion,explain,jsonout,pause,
-             runtime,_scm}.py
+             runtime,apply,_scm}.py
 src/udevmon/sources/{__init__,udev,udisks}.py
 contrib/rclone-config/            helper run as an action (own package)
 docs/                             Sphinx sources of the HTML manual
@@ -1493,3 +1517,194 @@ isolated from the user's configuration, daemon and desktop (DEVELOPMENT.md,
 manual in step with the code. Live behaviour (a real plug, mount and pull) is
 checked with `tools/usb-test.py` or a private daemon (DEVELOPMENT.md, "Live
 testing").
+
+## 14. GUI (preview)
+
+**Built as a preview** (2026-12-11); may still change. All six screens,
+the action editor, `gui install|uninstall`, the GTK-free model
+(`gui.model`, `gui.rows`), the daemon link (`gui.daemonlink`), the
+hardware watch (`gui.presence`) and `apply.run_steps`. The screens were
+mocked up outside the repository; this section is the behaviour.
+
+### 14.1 Goals and users
+
+- For PyPI users who are comfortable with a desktop but not with a terminal
+  or TOML: everything they need day to day without either. The CLI and the
+  file stay the full interface; the GUI covers the common paths and says
+  where to go for the rest.
+- Plain words first, the real terms beside them, so the README and `check`
+  still make sense: "When **[device]** is **[mounted]**, run **[...]**" is an
+  action, "Recognise it by" is a `match`, "Only through tags" is
+  `status = "disabled"`. Locks, retries, order, detach, cwd and env sit
+  behind an "Advanced" section of the action editor.
+- English only at first, all strings through `gettext` so translations can
+  come later: domain `udevmon`, catalogues in the package
+  (`udevmon/gui/locale/LANG/LC_MESSAGES/udevmon.mo`, else the system's
+  locale folder), through `gui.i18n`.
+
+### 14.2 Toolkit and packaging
+
+- **GTK 3 through PyGObject.** udevmon already depends on PyGObject and runs
+  on a GLib main loop, so GTK adds no Python package, and the GUI can run
+  the sources in-process (14.4). GTK 3 typelibs are installed on nearly
+  every Linux desktop, it looks native on GNOME, Cinnamon, MATE and XFCE and
+  acceptable on KDE (Breeze-GTK), and it is API-frozen. GTK 4 is the
+  alternative if GNOME-native looks matter more (not libadwaita: Ubuntu
+  22.04 has only 1.1); Qt (PySide6 wheels) was ruled out for its size, its
+  own system-library needs (`libxcb-cursor0`) and its event loop; a
+  localhost web UI for its attack surface (a page that edits commands to
+  run). Agreed with the owner (2026-12-11).
+- `udevmon gui` starts it. No extra: when the GTK 3 typelib is missing it
+  exits with the package to install (`gir1.2-gtk-3.0`, `gtk3`).
+- `udevmon gui install|uninstall` writes or removes a `.desktop` launcher and
+  icon under `~/.local/share` (as `service install` and `completion install`
+  do), so it shows in the applications menu.
+- One window, one instance (`Gtk.Application`, a second start raises it). No
+  tray icon in the first version.
+
+### 14.3 Screens
+
+1. **Overview.** Daemon state (running, paused until, not running), pause
+   for a time and resume, the last result of each action and new ones live,
+   new unnamed hardware with "Name it", and the counts of `check`'s errors,
+   warnings and notes.
+2. **Plugged in now.** What is plugged in, live, from the GUI's own watch
+   (14.4), daemon or not; system disks and USB hubs hidden unless asked. Selecting an unnamed thing opens "Name it": name,
+   description, tags, and "Recognise it by" with the choices of §5.3 and
+   §5.3.1 labelled strong, medium or weak; weak needs a confirmation. The
+   USB device and its filesystems are offered together, since each needs
+   its own name (§5.5). A preview says which actions would then run
+   (`explain`). Save names it and opens the action editor (screen 4) at
+   once, filled in for the new device with the event guessed (`mounted`
+   for a filesystem, `connected` for a USB device), with **Not now** to
+   leave it: the same editor as always, not a separate wizard. Naming and
+   the action are two saves; a named device with no action does nothing,
+   so stopping between them is harmless. Ready-made presets ("show a
+   notification") may come later in the editor itself.
+3. **Devices and tags.** Lists with strength, tags, actions, and the
+   device's status as "Everything / Only through tags / Nothing". A tag
+   shows its rule in words, its members, and whether its actions run for
+   unnamed things. A device can be renamed, described, tagged, switched
+   off or removed; while it is plugged in, "Recognise it by" offers the
+   choices of screen 2 again (`devices set --match`; weak asks first).
+   A tag is declared, or its rule (one `key = value, value` per line) and
+   description changed. The Actions screen lists every action as its
+   sentence and opens the editor.
+4. **Action editor.** Target (devices, or tags with any or all), events in
+   words, the command as "a program" (program, then arguments and values
+   inserted from a menu of placeholders, `{var_*}` included) or "a shell
+   command" (see below), the resulting command line
+   for the selected device, and the advanced options. **Test now**
+   asks the daemon to run the device's actions for the action's first event
+   (`trigger`, 14.4): all of them for that event, not this one alone, and
+   only as saved (it asks to save changes first). Turning on "also for
+   unnamed drives" asks for confirmation, explaining §10.
+
+   **A shell command never has a value pasted into its text.** Placeholders
+   are filled into each word of `run`, so `["sh", "-c", "cp -r {mountpoint}
+   ~/x"]` would put a hardware-chosen value (a label such as
+   `x; rm -rf ~`) inside shell code. The GUI therefore stores the text the
+   user typed with each placeholder replaced by a positional parameter, and
+   the placeholders as separate words after `sh` (`gui.model.shell_run`):
+
+   ```
+   typed:  cp -r {mountpoint}/DCIM "{var_dest}/in"
+   stored: ["sh", "-c", "cp -r \"${1}\"/DCIM \"${2}/in\"",
+            "sh", "{mountpoint}", "{var_dest}"]
+   ```
+
+   A placeholder outside quotes becomes `"${N}"`, inside double quotes or
+   a here-document `${N}`; the editor reads quotes, comments, `$(...)` to
+   any depth and here-documents to tell which. It refuses a placeholder
+   where no form is safe, and says why: inside single quotes or a
+   here-document with a quoted end word (the shell would not expand it),
+   inside backquotes, and anywhere inside `$((...))`, even within a
+   `$(...)` there, since bash evaluates such text as code
+   (`x[$(cmd)]`). What the command itself does with a value (`eval`,
+   arithmetic on a variable that holds it) stays the user's code. A
+   missing value still
+   skips the action, since the placeholder is still a word of `run`. A
+   command in this form is shown back as the text typed
+   (`gui.model.shell_text`); one written by hand as `["sh", "-c", TEXT]`
+   with placeholders in `TEXT` is shown as text too, and saving it from the
+   GUI rewrites it in the safe form.
+5. **Problems.** `check`'s messages by level, each with the items it is
+   about (and their file, for a drop-in).
+6. **Background service.** Install, start, stop, start at login, launcher;
+   **Restart** when the service runs another udevmon than the window (an
+   older version, or another protocol), so an update takes effect;
+   what it checked (systemd user session, udisks2, notifications); the
+   equivalent command, shown for those who want to learn it.
+
+### 14.4 How it works
+
+- **A separate process**, run as the user, never root. Closing the window
+  stops nothing: the daemon does the work.
+- **Reading** uses the loader the daemon uses (`config.load`, the main file
+  and drop-ins), and `check`'s messages. A configuration that does not load
+  (or cannot be read) is shown with its errors on Problems, and the editing
+  screens say so; nothing is editable until it loads (fix it with
+  `udevmon edit` or an editor). "Read the configuration again" says what it
+  read, or shows the errors. A dialog saves against the configuration it
+  was opened with, so a file changed meanwhile is refused, not overwritten.
+- **Writing** goes through the editing commands only: each change made in
+  a dialog becomes a list of steps run as one `apply` (§8.10), in-process.
+  So the GUI writes nothing the CLI could not, keeps comments and layout,
+  checks before writing, keeps `.bak` files, rolls back, reloads the daemon
+  once, and refuses when a file changed since it was read (the GUI then
+  re-reads and says so). New items go where the CLI puts them (the main
+  file). Anything the editing commands cannot change yet is a gap to close
+  in the CLI first (14.6), not a GUI-only writer. `actions set` cannot move
+  an action between devices and tags, so the GUI then removes it and adds
+  it again in the same file, as one change (`gui.model.ActionDraft`).
+- **Other programs' drop-ins** are shown read-only, with their owner, so
+  the GUI does not fight a tool that rewrites its own file. A drop-in names
+  its owner in a comment on its first line, `# udevmon: managed by NAME`
+  (§6.0); a file without one is the user's.
+- **With a daemon**, over the control socket (§8.9): first `hello` with the
+  GUI's protocol number, so a daemon that speaks another one (or answers in
+  the old form, or has no `hello`) is told apart at once: the GUI then says
+  it cannot talk to it and offers a restart of the service (screen 6),
+  trying again every few seconds. Then `status`, `results`,
+  `subscribe` (live events and results), `present`, `pause`, `resume`,
+  `reload` (after a save) and `trigger`. The GUI is the socket's first real
+  client; the protocol goes under the compatibility policy (§11, §12) when
+  the GUI leaves preview. Methods may be added for it while it is a draft.
+- **The hardware** the devices screens show comes from the GUI's own
+  watch, the daemon's sources (udev, udisks2) on its own GLib loop as
+  `scan` does, daemon or not (`gui.presence`): one code path, and the
+  same things either way. Each filesystem is listed under the USB device
+  it is on (`usb_parent`).
+- **Without a daemon** the GUI still works: it edits the configuration and
+  shows what is plugged in. Test now and live results need the daemon and
+  say so.
+- **Help:** a Help button in the header bar opens the user guide (also
+  F1), the changelog and the issue tracker in the web browser (the
+  `[project.urls]` of `pyproject.toml`, `gui.model.HELP_URLS`), and About:
+  the GUI's version, and the daemon's when it differs ("restart it to use
+  ..."), or that none runs (`gui.model.about_text`). Without an installed
+  icon (`gui install`), the window and About use the package's own.
+- **Fonts:** the desktop's by default (its interface font for text, its
+  monospace font for commands and output, the text font 1.5 times larger
+  and bold for titles, so titles follow the text size). The menu's
+  **Fonts…** dialog chooses a font (family, style, size) for each of the
+  three; each choice applies at once, through a style sheet above the
+  GUI's own, and is saved to `$XDG_CONFIG_HOME/udevmon/gui.ini`
+  (`[fonts]` `text`, `titles`, `code`, Pango font descriptions;
+  `gui.prefs`), which the daemon never reads. "Use the desktop's fonts"
+  clears them. A file that cannot be read gives the desktop's fonts.
+- **Code layout:** `src/udevmon/gui/`, with the state and the translation
+  of dialogs into editing steps in modules that import no GTK, unit-tested
+  like the rest; the GTK views kept thin. Guard tests keep the GUI's
+  option lists (events, match keys, placeholders) in step with the code.
+
+### 14.5 Not in the first version
+
+Tray icon and "name it?" notifications; the log viewer (journal); a raw
+TOML editor with `udevmon edit`'s checks; creating or managing drop-in files; editing `[daemon]`
+settings; translations.
+
+### 14.6 Open questions
+
+- CLI gaps to close before the GUI: `[daemon]` settings have no editing
+  command (needed only once the GUI edits them, 14.5).

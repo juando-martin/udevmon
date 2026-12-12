@@ -202,12 +202,13 @@ class Config:
 
 # Only {lower_snake_name} is a placeholder. "{{" / "}}" are literal braces, and anything
 # else (shell ${1:-x}, ${HOME}, awk '{print $1}', a "$"-prefixed {name}) is left alone.
-_TOKEN = re.compile(r"\{\{|\}\}|(?<!\$)\{([a-z_][a-z0-9_]*)\}")
+#: A placeholder, whose name is group 1, or a doubled brace (no group); see above.
+PLACEHOLDER_RE = re.compile(r"\{\{|\}\}|(?<!\$)\{([a-z_][a-z0-9_]*)\}")
 
 
 def placeholders(arg: str) -> list[str]:
     """Placeholder names used in ``arg``."""
-    return [m.group(1) for m in _TOKEN.finditer(arg) if m.group(1)]
+    return [m.group(1) for m in PLACEHOLDER_RE.finditer(arg) if m.group(1)]
 
 
 def expand(argv, props) -> list[str]:
@@ -223,7 +224,7 @@ def expand(argv, props) -> list[str]:
         missing = [n for n in placeholders(arg) if n not in props]
         if missing:
             raise KeyError(", ".join(missing))
-        out.append(_TOKEN.sub(fill, arg))
+        out.append(PLACEHOLDER_RE.sub(fill, arg))
     return out
 
 
@@ -1015,6 +1016,23 @@ def dropin_files(main: Path) -> list[Path]:
         return []
     return sorted((p for p in folder.iterdir() if DROPIN_RE.match(p.name) and p.is_file()),
                   key=lambda p: p.name)
+
+
+#: The first line by which a file says which program owns it (spec 6.0).
+OWNER_RE = re.compile(r"^#\s*udevmon:\s*managed by\s+(\S(?:.*\S)?)\s*$", re.IGNORECASE)
+
+
+def file_owner(path: Path) -> str | None:
+    """The program that owns ``path``, as its first line says
+    (``# udevmon: managed by NAME``), or None: the file is the user's own. Reads the
+    first line only; a missing or unreadable file has no owner."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            first = f.readline()
+    except OSError:
+        return None
+    found = OWNER_RE.match(first.rstrip("\r\n"))
+    return found.group(1) if found else None
 
 
 def dropin_path(main: Path, name: str, what: str = "--file") -> Path:

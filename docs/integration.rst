@@ -58,6 +58,13 @@ others. The ``add`` commands write to a drop-in with ``--file NAME``;
 ``check`` lists the files it read. kp-sync's actions live in
 ``config.d/50-kp-sync.toml``.
 
+Mark the drop-in as yours with ``udevmon files own FILE NAME`` (feature
+``dropin-owner``), for example as the first step of the ``udevmon apply``
+that adds your entries: it writes ``# udevmon: managed by NAME`` as the
+file's first line, which the editing commands keep. ``check`` then names
+you as the file's owner (``owner`` in ``check --json``), and the GUI shows
+the file's entries read-only, so it does not change what you rewrite.
+
 Between programs, set the run order of one event's actions with
 ``order``, not with file names: file order only breaks ties.
 
@@ -122,7 +129,8 @@ The contracts above cover today's integrations (kp-sync, rclone-config).
 Things a new integration might miss, none of them planned (planned work is
 in ``SPECIFICATIONS.md`` §12):
 
-* A public control-socket protocol for clients other than the CLI, such as
-  a GUI: ``SPECIFICATIONS.md`` §8.9 describes a versioned one (``hello``,
-  ``status``, ``present``, ``subscribe`` ...), but it is a draft until a real
-  client has used it.
+* A public control-socket protocol for clients other than udevmon's own:
+  ``SPECIFICATIONS.md`` §8.9 describes a versioned one (``hello``,
+  ``status``, ``present``, ``subscribe`` ...). Its clients are the CLI and
+  the GUI, which is a preview, so it stays a draft until the GUI leaves
+  preview.

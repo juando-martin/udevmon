@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from udevmon import apply as apply_mod
 from udevmon import cli
 from udevmon import config as C
 
@@ -112,12 +113,12 @@ class ApplyTests(unittest.TestCase):
                          ("prog", "--config", "/x", "--dry-run", "--no-reload=1"))
 
     def test_a_file_changed_meanwhile_is_not_overwritten(self):
-        real_run = cli._run_captured
+        real_run = apply_mod.run_captured
 
         def meddle(fn, args):
             self.main.write_text(BASE + "# someone else\n")
             return real_run(fn, args)
-        with mock.patch.object(cli, "_run_captured", side_effect=meddle):
+        with mock.patch.object(apply_mod, "run_captured", side_effect=meddle):
             rc, _, err, _ = self.apply(STEPS[:1])
         self.assertEqual(rc, 1)
         self.assertIn("changed while the steps ran", err)
@@ -131,5 +132,82 @@ class ApplyTests(unittest.TestCase):
         reloaded.assert_not_called()
 
 
+class RunStepsTests(unittest.TestCase):
+    """``apply.run_steps``, the function behind ``apply`` that the GUI calls."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.main = Path(tmp.name) / "config.toml"
+        self.main.write_text(BASE)
+        self.main.chmod(0o600)
+
+    def test_writes_and_reports_the_changed_files(self):
+        result = apply_mod.run_steps(self.main, STEPS)
+        dropin = self.main.with_suffix(".d") / "50-tool.toml"
+        self.assertEqual(result.changed, [dropin])
+        self.assertIn("+[devices.key]", result.diff)
+        self.assertIn("key", C.load(self.main).devices)
+
+    def test_dry_run_writes_nothing(self):
+        result = apply_mod.run_steps(self.main, [["devices", "disable", "old"]],
+                                     dry_run=True)
+        self.assertEqual(result.changed, [self.main])
+        self.assertIn('+status = "disabled"', result.diff)
+        self.assertEqual(self.main.read_text(), BASE)
+
+    def test_a_stale_base_is_refused_before_anything_runs(self):
+        base = apply_mod.texts(self.main)
+        self.main.write_text(BASE + "# edited by hand\n")
+        with self.assertRaises(apply_mod.ApplyError) as e:
+            apply_mod.run_steps(self.main, [["devices", "disable", "old"]], base=base)
+        self.assertIn("changed since it was read", e.exception.message)
+        self.assertNotIn("disabled", self.main.read_text())
+
+    def test_a_current_base_is_accepted(self):
+        base = apply_mod.texts(self.main)
+        apply_mod.run_steps(self.main, [["devices", "disable", "old"]], base=base)
+        self.assertEqual(C.load(self.main).devices["old"].status, "disabled")
+
+    def test_a_failed_step_names_itself_and_keeps_its_output(self):
+        with self.assertRaises(apply_mod.ApplyError) as e:
+            apply_mod.run_steps(self.main, [["devices", "disable", "old"],
+                                            ["devices", "tag", "nosuch", "x"]])
+        self.assertEqual(e.exception.step, 2)
+        self.assertIn("nosuch", e.exception.stderr)
+        self.assertEqual(self.main.read_text(), BASE)
+
+    def test_not_an_editing_command(self):
+        with self.assertRaises(apply_mod.ApplyError) as e:
+            apply_mod.run_steps(self.main, [["check"]])
+        self.assertIn("not an editing command", e.exception.message)
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class RollbackTests(unittest.TestCase):
+    """``configedit.replace_files`` puts every file back even if one cannot be."""
+
+    def test_one_failed_restore_stops_none_of_the_others(self):
+        from udevmon import configedit
+        with tempfile.TemporaryDirectory() as tmp:
+            main = Path(tmp) / "config.toml"
+            main.write_text(BASE)
+            dropin = main.with_suffix(".d") / "50-x.toml"
+            dropin.parent.mkdir()
+            dropin.write_text("")
+            real_write, calls = configedit._write, []
+
+            def write(path, text):
+                calls.append(path)
+                if path == main and calls.count(main) == 2:     # the restore of main
+                    raise OSError("disk full")
+                real_write(path, text)
+            new = {main: BASE + "[devices.bad]\n", dropin: "# new\n"}
+            with mock.patch.object(configedit, "_write", write), \
+                    self.assertRaises(C.ConfigError):
+                configedit.replace_files(main, new)
+            self.assertEqual(dropin.read_text(), "")
+            self.assertEqual(main.with_name("config.toml.bak").read_text(), BASE)

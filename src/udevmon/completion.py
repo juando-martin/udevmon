@@ -61,15 +61,17 @@ POSITIONALS = {
     ("explain",): ["event"],
     ("edit",): ["config-file"],
     ("apply",): ["file"],
+    ("files", "own"): ["config-file", "owner"],
+    ("files", "disown"): ["config-file"],
 }
 
 #: Every kind a positional slot above may use (tests check these tables against the CLI).
 SLOT_KINDS = {"device", "tag", "declared-tag", "action", "device-tag", "events", "event", "new",
               "rule-tag", "device-exclusion", "trigger-event", "mountpoint",
-              "config-file", "file"}
+              "config-file", "file", "owner"}
 
 #: Slots that take a new name typed by the user, so there is nothing to complete.
-FREE_SLOT_KINDS = {"new"}
+FREE_SLOT_KINDS = {"new", "owner"}
 
 #: Commands whose positional arguments are deliberately not completed (a new name).
 NO_COMPLETION = {("devices", "add"), ("tags", "add")}

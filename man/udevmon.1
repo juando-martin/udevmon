@@ -1,6 +1,6 @@
 .\" Manual page for the udevmon command. Keep it in step with the CLI:
 .\" tests/test_manpages.py fails when a command or option is missing here.
-.TH UDEVMON 1 "2026-12-02" "udevmon" "User Commands"
+.TH UDEVMON 1 "2026-12-12" "udevmon" "User Commands"
 .SH NAME
 udevmon \- run your own commands when USB devices and filesystems appear or go away
 .SH SYNOPSIS
@@ -1022,6 +1022,35 @@ Let disabled actions run again.
 .TP
 .B udevmon actions rename \fIOLD NEW\fR
 Give an action a new name.
+.SS "Drop\-in owners"
+.TP
+.B udevmon files own \fIFILE OWNER\fR
+Mark the drop\-in
+.I FILE
+(given as
+.I NAME
+or
+.IR config.d/NAME.toml )
+as managed by the program
+.IR OWNER :
+write
+.B # udevmon: managed by \fIOWNER\fR
+as its first line, replacing an owner line already there, or create the
+drop\-in with only that line.
+.B udevmon check
+then names the owner, and the GUI shows the file's entries read\-only.
+It is meant for programs that keep their entries in a drop\-in of their own,
+as a step of their
+.BR "udevmon apply" .
+.I OWNER
+uses letters, digits and the characters
+.BR "_ . \-" .
+The main file cannot have an owner.
+The command writes nothing when the file already says so; later editing
+commands keep the line.
+.TP
+.B udevmon files disown \fIFILE\fR
+Remove the drop\-in's owner line, so its entries are yours again.
 .SS "Pausing"
 .TP
 .B udevmon pause \fR[\fB\-\-for \fIDURATION\fR]
@@ -1063,6 +1092,45 @@ and
 .B features
 (a list) as one object.
 A feature name is added when its capability arrives and never reused.
+.SS "Graphical interface"
+.TP
+.B udevmon gui
+Open the graphical interface: whether the daemon runs (with pause and resume)
+and the last result of each action; what is plugged in, to name it and how
+to recognise it; devices, tags and actions to change, with an action editor
+that shows the command it would run and tests it; what
+.B check
+reports; and the background service (start, stop, start at login).
+Its Help button opens the user guide (also F1) and shows the version;
+.B Fonts
+in its menu chooses its fonts.
+It needs GTK 3 and its GObject introspection data
+.RB ( gir1.2\-gtk\-3.0
+on Debian and Ubuntu,
+.B gtk3
+elsewhere) and a graphical session; without them it says so and exits with
+status 1.
+Every change it makes goes through the editing commands, as one
+.BR apply ,
+and entries of a drop\-in whose first line names another program as its owner
+are shown, not changed.
+The interface is a preview and may still change.
+.TP
+.B udevmon gui install
+Put udevmon in the applications menu: write
+.I io.github.juando_martin.Udevmon.desktop
+under
+.I ~/.local/share/applications
+and its icon under
+.I ~/.local/share/icons
+(or under
+.BR $XDG_DATA_HOME ).
+With
+.BR \-\-config ,
+the menu entry opens that file.
+.TP
+.B udevmon gui uninstall
+Remove the menu entry and the icon, if the entry is udevmon's own.
 .SS "Shell completion"
 .TP
 .B udevmon completion bash \fR|\fB zsh \fR|\fB fish
@@ -1122,6 +1190,9 @@ sub\-commands other than
 .B show
 and
 .BR identify ,
+.B files own
+and
+.BR "files disown" ,
 and
 .B scan
 when it saves a device) share these behaviours:
@@ -1234,6 +1305,12 @@ Drop\-in files, read after the main one in name order.
 .I ~/.config/udevmon/config.toml.bak
 The previous version, written by every editing command (a drop\-in gets its own
 .IR NAME.toml.bak ).
+.TP
+.I ~/.config/udevmon/gui.ini
+The fonts chosen in the GUI's
+.B Fonts
+dialog.
+The daemon never reads it.
 .TP
 .I $XDG_RUNTIME_DIR/udevmon.lock
 Held by the running daemon.

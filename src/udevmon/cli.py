@@ -67,68 +67,17 @@ def _pause_note() -> str | None:
     return f"automation is paused ({pause.describe_until(until)}): nothing runs."
 
 
-def _copy_config(tmp: Path, main: Path) -> tuple[Path, dict]:
-    """Copy ``main`` and its drop-ins into ``tmp``; (the copy of ``main``, the texts of
-    the copied files: copy path -> text)."""
-    import shutil
-    copy = tmp / main.name
-    if main.exists():
-        shutil.copy2(main, copy)
-    for f in cfgmod.dropin_files(main):
-        cfgmod.dropin_dir(copy).mkdir(mode=0o700, exist_ok=True)
-        shutil.copy2(f, cfgmod.dropin_dir(copy) / f.name)
-    return copy, _texts(copy)
-
-
-def _texts(main: Path) -> dict:
-    """The text of ``main`` and of each of its drop-ins, by path."""
-    return {f: f.read_text() for f in [main, *cfgmod.dropin_files(main)] if f.exists()}
-
-
-def _real(f: Path, copy: Path, main: Path) -> Path:
-    """The real file of ``f``, a file of the copy whose main file is ``copy``."""
-    return main if f == copy else cfgmod.dropin_dir(main) / f.name
-
-
-def _print_diff(before: dict, after: dict, copy: Path, main: Path) -> bool:
-    """Print a unified diff per changed file, named by its real path; whether any changed."""
-    import difflib
-    changed = False
-    for f in sorted(set(before) | set(after), key=lambda f: (f != copy, f.name)):
-        old, new = before.get(f), after.get(f)
-        if old == new:
-            continue
-        changed = True
-        target = str(_real(f, copy, main))
-        sys.stdout.writelines(difflib.unified_diff(
-            (old or "").splitlines(keepends=True), (new or "").splitlines(keepends=True),
-            fromfile=target if old is not None else "/dev/null", tofile=target))
-    return changed
-
-
-def _run_captured(fn, args) -> tuple[int, str, str]:
-    """Run ``fn(args)`` with its output captured: (status, stdout, stderr)."""
-    import contextlib
-    import io
-    out, err = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        try:
-            rc = fn(args)
-        except SystemExit as e:
-            rc = e.code
-    return rc or 0, out.getvalue(), err.getvalue()
-
-
 def _dry_run(fn, args) -> int:
     """Run the editing command ``fn`` on a copy of the configuration, then print what it
     would change as a unified diff. Writes nothing and tells no daemon to reload."""
     import tempfile
+    from . import apply
     main = Path(args.config)
     with tempfile.TemporaryDirectory(prefix="udevmon-dry-run-") as tmp:
-        copy, before = _copy_config(Path(tmp), main)
+        copy, before = apply.copy_config(Path(tmp), main)
         args.config = copy
         try:
-            rc, out, err = _run_captured(fn, args)
+            rc, out, err = apply.run_captured(fn, args)
         finally:
             args.config = main
 
@@ -138,117 +87,51 @@ def _dry_run(fn, args) -> int:
         if rc:
             sys.stdout.write(shown(out))
             return rc
-        if not _print_diff(before, _texts(copy), copy, main):
+        changes = apply.diff(before, apply.texts(copy), copy, main)
+        sys.stdout.write(changes)
+        if not changes:
             print("No file would change.")
         sys.stdout.write(shown(out))
         print("Dry run: nothing was written.")
     return 0
 
 
-#: Options an ``apply`` step may not have (``apply`` itself takes them, for all the steps).
-APPLY_REFUSED = ("--config", "--dry-run", "--no-reload")
-
-
-def _apply_steps(text: str) -> list[list[str]]:
-    """The editing commands of an ``apply`` input: a JSON array of arrays of strings."""
-    try:
-        steps = json.loads(text)
-    except ValueError as e:
-        raise ValueError(f"the input is not JSON: {e}") from None
-    if not (isinstance(steps, list) and steps
-            and all(isinstance(x, list) and x and all(isinstance(w, str) for w in x)
-                    for x in steps)):
-        raise ValueError("the input must be a JSON array of commands, each an array of "
-                         'strings such as ["devices", "add", "NAME", "--match", "KEY=VALUE"]')
-    for i, argv in enumerate(steps, 1):
-        refused = _apply_refused(argv)
-        if refused:
-            raise ValueError(f"step {i}: {refused} is not allowed in a "
-                             "step (give it to `apply` itself)")
-    return steps
-
-
-def _apply_refused(argv: list[str]) -> str | None:
-    """The first ``APPLY_REFUSED`` option in a step, or None. Only the words before
-    ``--`` are options (after it comes, say, an action's command, which may well pass
-    ``--config`` to its own program); argparse also takes an abbreviation (``--conf``)."""
-    words = argv[:argv.index("--")] if "--" in argv else argv
-    for w in words:
-        name = w.split("=", 1)[0]
-        if len(name) > 2 and name.startswith("--"):
-            for option in APPLY_REFUSED:
-                if option.startswith(name):
-                    return option
-    return None
-
-
 def cmd_apply(args):
     """``udevmon apply [FILE]``: run a sequence of editing commands as one change: all on a
     copy first, then written together (or, with ``--dry-run``, shown as one diff), with
-    one reload. A step that fails changes nothing."""
-    import tempfile
+    one reload. A step that fails changes nothing (``apply.run_steps``)."""
+    from . import apply
     try:
         text = sys.stdin.read() if args.file in (None, "-") else Path(args.file).read_text()
-        steps = _apply_steps(text)
+        try:
+            steps = json.loads(text)
+        except ValueError as e:
+            raise ValueError(f"the input is not JSON: {e}") from None
+        apply.check_steps(steps)
     except (OSError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     main = Path(args.config)
-    parser = build_parser()
-    with tempfile.TemporaryDirectory(prefix="udevmon-apply-") as tmp:
-        copy, before = _copy_config(Path(tmp), main)
-
-        def shown(text):
-            return text.replace(str(Path(tmp)), str(main.parent))
-        outputs = []
-        for i, argv in enumerate(steps, 1):
-            line = ["--config", str(copy), *argv]
-            rc, out, err = _run_captured(lambda a: parse_command(parser, a) and 0, line)
-            if rc:
-                print(f"error: step {i} ({' '.join(argv[:2])}): not a valid command",
-                      file=sys.stderr)
-                sys.stderr.write(shown(err))
-                return 1
-            step = parse_command(parser, line)
-            fn = getattr(step, "fn", None)
-            if not getattr(fn, "edits", False):
-                print(f"error: step {i} ({' '.join(argv[:2])}): not an editing command",
-                      file=sys.stderr)
-                return 1
-            rc, out, err = _run_captured(fn.__wrapped__, step)
-            if rc:
-                sys.stdout.write(shown(out))
-                sys.stderr.write(shown(err))
-                print(f"error: step {i} ({' '.join(argv[:2])}) failed; nothing was written",
-                      file=sys.stderr)
-                return 1
-            outputs.append(shown(out) + shown(err))
-        after = _texts(copy)
-        if args.dry_run:
-            if not _print_diff(before, after, copy, main):
-                print("No file would change.")
-            sys.stdout.write("".join(outputs))
-            print("Dry run: nothing was written.")
-            return 0
-        gone = [f for f in before if f not in after]
-        if gone:
-            print(f"error: the steps removed {_real(gone[0], copy, main)}; apply does not "
-                  "delete files", file=sys.stderr)
-            return 1
-        changed = {_real(f, copy, main): t for f, t in after.items() if before.get(f) != t}
-        for f, old in before.items():                 # changed by someone else meanwhile?
-            real = _real(f, copy, main)
-            if not real.exists() or real.read_text() != old:
-                print(f"error: {real} changed while the steps ran; nothing was written",
-                      file=sys.stderr)
-                return 1
-        sys.stdout.write("".join(outputs))
-        if not changed:
-            print("No file changed.")
-            return 0
-        _guard(configedit.replace_files, main, changed)
+    try:
+        result = apply.run_steps(main, steps, dry_run=args.dry_run)
+    except apply.ApplyError as e:
+        sys.stdout.write(e.stdout)
+        sys.stderr.write(e.stderr)
+        print(f"error: {e.message}", file=sys.stderr)
+        return 1
+    if args.dry_run:
+        sys.stdout.write(result.diff)
+        if not result.changed:
+            print("No file would change.")
+        sys.stdout.write(result.output)
+        print("Dry run: nothing was written.")
+        return 0
+    sys.stdout.write(result.output)
+    if not result.changed:
+        print("No file changed.")
+        return 0
     print(f"Applied {len(steps)} step(s): changed "
-          + ", ".join(cfgmod.file_label(main, f) for f in changed) + ".")
+          + ", ".join(cfgmod.file_label(main, f) for f in result.changed) + ".")
     _reload_after_edit(args)
     note = _pause_note()
     if note:
@@ -791,6 +674,29 @@ def cmd_actions_rename(args):
 
 
 @_reloads
+def cmd_files_own(args):
+    """``udevmon files own FILE OWNER``: mark a drop-in as another program's."""
+    before = _guard(configedit.set_owner, args.config, args.file, args.owner)
+    label = cfgmod.file_label(args.config, cfgmod.dropin_path(args.config, args.file))
+    if before == args.owner:
+        print(f"{label} is already managed by {args.owner}.")
+    else:
+        print(f"{label} is now managed by {args.owner}"
+              + (f" (was {before})." if before else "."))
+    return 0
+
+
+@_reloads
+def cmd_files_disown(args):
+    """``udevmon files disown FILE``: remove a drop-in's owner line (it is yours again)."""
+    before = _guard(configedit.set_owner, args.config, args.file, None)
+    label = cfgmod.file_label(args.config, cfgmod.dropin_path(args.config, args.file))
+    print(f"{label} is your own again (was managed by {before})." if before
+          else f"{label} has no owner; nothing to change.")
+    return 0
+
+
+@_reloads
 def cmd_devices_set(args):
     """``udevmon devices set NAME``: change a device's match, description or variables."""
     match = _guard(_parse_matches, args.match, allow_lists=False) if args.match else None
@@ -1060,7 +966,8 @@ def cmd_check(args):
     if any(f != cfg.main for f in cfg.files):
         print("Files, in the order they are read:")
         for f, entry in zip(cfg.files, files):
-            print(f"  {cfgmod.file_label(cfg.main, f)}: {entry['devices']} device(s), "
+            owner = f" (managed by {entry['owner']})" if entry["owner"] else ""
+            print(f"  {cfgmod.file_label(cfg.main, f)}{owner}: {entry['devices']} device(s), "
                   f"{entry['tags']} tag rule(s), {entry['actions']} action(s)")
     print(f"OK: {len(cfg.devices)} device(s), {len(cfg.tags)} tag rule(s), "
           f"{len(cfg.actions)} action(s)")
@@ -1146,7 +1053,8 @@ FEATURES = ("dropins", "order", "lock", "retries", "notify-on-failure", "vars",
             "retry-backoff", "reload-result", "max-workers-commands", "shutdown-retries",
             "trigger-output", "dropin-script-dir", "action-program",
             "apply", "status",
-            "action-env-cwd", "disconnect-surprise", "check-json-findings")
+            "action-env-cwd", "disconnect-surprise", "check-json-findings",
+            "dropin-owner")
 
 
 def cmd_version(args):
@@ -1337,6 +1245,44 @@ def cmd_service_install(args):
     print(f"Wrote {unit}")
     if args.dest is None and not args.now:
         print("Enable it with: systemctl --user enable --now udevmon.service")
+    return 0
+
+
+def cmd_gui(args):
+    """``udevmon gui``: open the graphical interface (spec 14); 1 when it cannot start
+    here (no GTK 3, no display)."""
+    from .gui import launcher
+    problem = launcher.gtk_problem()
+    if problem:
+        print(f"error: {problem}", file=sys.stderr)
+        return 1
+    from .gui.app import run
+    return run(args.config, explicit=args.config_explicit)
+
+
+def cmd_gui_install(args):
+    """``udevmon gui install``: put udevmon in the applications menu (a launcher and an
+    icon in the user's data folder)."""
+    from .gui import launcher
+    desktop, icon = launcher.install(args.config if args.config_explicit else None)
+    print(f"Wrote {desktop}")
+    print(f"Wrote {icon}")
+    return 0
+
+
+def cmd_gui_uninstall(args):
+    """``udevmon gui uninstall``: take udevmon out of the applications menu, if the
+    launcher is ours."""
+    from .gui import launcher
+    state, desktop = launcher.uninstall()
+    if state == "removed":
+        print(f"Removed {desktop}")
+    elif state == "absent":
+        print(f"Nothing to remove: {desktop} does not exist.")
+    else:
+        print(f"error: {desktop} was not written by udevmon; not removing it.",
+              file=sys.stderr)
+        return 1
     return 0
 
 
@@ -1576,6 +1522,19 @@ def build_parser() -> argparse.ArgumentParser:
                                                 "(repeatable)")
     x.set_defaults(fn=cmd_actions_set, unnamed=None)
 
+    fl = sub.add_parser("files", help="mark drop-ins as managed by another program") \
+        .add_subparsers(dest="sub", required=True)
+    x = fl.add_parser("own", help="mark a drop-in as managed by a program (its first line)",
+                      parents=[edits])
+    x.add_argument("file", metavar="FILE", help="the drop-in: NAME or config.d/NAME.toml "
+                   "(created if it does not exist)")
+    x.add_argument("owner", metavar="OWNER", help="the program's name, such as kp-sync")
+    x.set_defaults(fn=cmd_files_own)
+    x = fl.add_parser("disown", help="remove a drop-in's owner line (it is yours again)",
+                      parents=[edits])
+    x.add_argument("file", metavar="FILE", help="the drop-in: NAME or config.d/NAME.toml")
+    x.set_defaults(fn=cmd_files_disown)
+
     s = sub.add_parser("explain", help="show what would run for a thing (present or simulated)")
     s.add_argument("event", nargs="?", choices=sorted(VALID_KINDS), metavar="EVENT",
                    help="only this event (default: every event that fits)")
@@ -1625,6 +1584,14 @@ def build_parser() -> argparse.ArgumentParser:
     x = sv.add_parser("uninstall", help="stop, disable and remove the service")
     x.add_argument("--dest", type=Path, help="remove the unit from here instead (no systemctl)")
     x.set_defaults(fn=cmd_service_uninstall)
+
+    gu = sub.add_parser("gui", help="open the graphical interface")
+    gs = gu.add_subparsers(dest="sub", required=False)
+    x = gs.add_parser("install", help="put udevmon in the applications menu")
+    x.set_defaults(fn=cmd_gui_install)
+    x = gs.add_parser("uninstall", help="take udevmon out of the applications menu")
+    x.set_defaults(fn=cmd_gui_uninstall)
+    gu.set_defaults(fn=cmd_gui)                         # bare `udevmon gui` opens it
 
     co = sub.add_parser("completion", help="tab completion for bash, zsh and fish") \
         .add_subparsers(dest="sub", required=True)

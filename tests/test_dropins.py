@@ -312,5 +312,116 @@ class CliTests(Base):
                                    "config.d/90-rclone.toml"])
 
 
+class FileOwnerTests(unittest.TestCase):
+    """``config.file_owner``: the first line ``# udevmon: managed by NAME``."""
+
+    def owner(self, text):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "50-x.toml"
+            path.write_text(text)
+            return C.file_owner(path)
+
+    def test_forms(self):
+        for text, owner in (("# udevmon: managed by kp-sync\n[devices]\n", "kp-sync"),
+                            ("#udevmon:  Managed By  My Tool  \r\n", "My Tool"),
+                            ("# udevmon: managed by x", "x"),
+                            ("\n# udevmon: managed by late\n", None),
+                            ("# managed by kp-sync\n", None),
+                            ("# udevmon: managed by\n", None),
+                            ("", None)):
+            with self.subTest(text=text):
+                self.assertEqual(self.owner(text), owner)
+
+    def test_a_missing_file_has_no_owner(self):
+        self.assertIsNone(C.file_owner(Path("/nonexistent/udevmon/x.toml")))
+
+
+class OwnCommandTests(CliTests):
+    """``udevmon files own`` and ``files disown``: write or remove the owner line."""
+
+    def setUp(self):
+        super().setUp()
+        self.write(self.main, MAIN)
+        self.kp = self.dir / "50-kp-sync.toml"
+
+    def own(self, *args):
+        return self.run_cli("files", *args, "--no-reload")
+
+    def test_creates_the_drop_in_with_only_the_line(self):
+        rc, out, err = self.own("own", "50-kp-sync", "kp-sync")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(self.kp.read_text(), "# udevmon: managed by kp-sync\n")
+        self.assertIn("config.d/50-kp-sync.toml is now managed by kp-sync.", out)
+        self.assertEqual(C.file_owner(self.kp), "kp-sync")
+        self.assertEqual(self.load().devices.keys(), {"key"})
+
+    def test_puts_the_line_first_and_keeps_the_rest(self):
+        self.write(self.kp, KP)
+        self.assertEqual(self.own("own", "config.d/50-kp-sync.toml", "kp-sync")[0], 0)
+        self.assertEqual(self.kp.read_text(), "# udevmon: managed by kp-sync\n" + KP)
+        self.assertIn("key2", self.load().devices)
+
+    def test_replaces_an_owner_and_says_which(self):
+        self.write(self.kp, "#udevmon: Managed By  Old Tool \r\n[devices.k]\r\n"
+                            "match = { fs_uuid = \"K\" }\r\n")
+        rc, out, _ = self.own("own", "50-kp-sync", "kp-sync")
+        self.assertIn("now managed by kp-sync (was Old Tool).", out)
+        with open(self.kp, newline="") as f:
+            self.assertTrue(f.read().startswith("# udevmon: managed by kp-sync\r\n[devices.k]"))
+
+    def test_the_same_owner_writes_nothing(self):
+        self.own("own", "50-kp-sync", "kp-sync")
+        rc, out, _ = self.own("own", "50-kp-sync", "kp-sync")
+        self.assertEqual(rc, 0)
+        self.assertIn("already managed by kp-sync", out)
+        self.assertFalse(self.kp.with_name(self.kp.name + ".bak").exists())
+
+    def test_disown_removes_the_line(self):
+        self.write(self.kp, "# udevmon: managed by kp-sync\n\n" + KP)
+        rc, out, _ = self.own("disown", "50-kp-sync")
+        self.assertIn("your own again (was managed by kp-sync)", out)
+        self.assertEqual(self.kp.read_text(), KP)
+        self.assertIsNone(C.file_owner(self.kp))
+        self.write(self.kp, "# udevmon: managed by kp-sync\n\n\n# mine\n" + KP)
+        self.own("disown", "50-kp-sync")            # only one blank line goes with it
+        self.assertEqual(self.kp.read_text(), "\n# mine\n" + KP)
+        rc, out, _ = self.own("disown", "60-missing")
+        self.assertEqual(rc, 0)
+        self.assertIn("has no owner", out)
+        self.assertFalse((self.dir / "60-missing.toml").exists())
+
+    def test_refusals(self):
+        for args in (("own", "config.toml", "kp-sync"), ("own", "50-kp-sync", "two words"),
+                     ("own", "../evil", "kp-sync"), ("disown", str(self.main))):
+            with self.subTest(args=args):
+                rc, _, err = self.own(*args)
+                self.assertEqual(rc, 1)
+                self.assertIn("error:", err)
+        self.assertFalse(self.kp.exists())
+        self.assertEqual(self.main.read_text(), MAIN)
+
+    def test_in_apply_with_the_entries_and_kept_by_later_edits(self):
+        from udevmon import apply
+        apply.run_steps(self.main, [
+            ["files", "own", "50-kp-sync", "kp-sync"],
+            ["devices", "add", "d", "--match", "fs_uuid=D", "--file", "50-kp-sync"]])
+        self.assertEqual(C.file_owner(self.kp), "kp-sync")
+        apply.run_steps(self.main, [["devices", "remove", "d"]])
+        self.assertEqual(C.file_owner(self.kp), "kp-sync")
+
+    def test_dry_run_and_feature(self):
+        rc, out, _ = self.run_cli("files", "own", "50-kp-sync", "kp-sync", "--dry-run")
+        self.assertIn("+# udevmon: managed by kp-sync", out)
+        self.assertFalse(self.kp.exists())
+        self.assertIn("dropin-owner", cli.FEATURES)
+
+    def test_completion_offers_the_drop_ins(self):
+        self.write(self.kp, KP)
+        for words in (["files", "own", ""], ["files", "disown", ""]):
+            words = ["udevmon", "--config", str(self.main), *words]
+            _, offered = completion.complete(cli.build_parser(), words, len(words) - 1)
+            self.assertIn("config.d/50-kp-sync.toml", offered)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -46,3 +46,6 @@ udevmon = "udevmon.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"udevmon.gui" = ["data/*.svg", "locale/*/LC_MESSAGES/*.mo"]

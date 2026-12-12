@@ -129,11 +129,14 @@ def _commit(main: Path, texts: dict, verify) -> None:
             _write(path, text)
         verify(cfgmod.load(main))
     except Exception:
-        for path in written:
-            if old[path] is None:
-                path.unlink()
-            else:
-                _write(path, old[path])
+        for path in written:                    # each on its own: one failing stops none
+            try:
+                if old[path] is None:
+                    path.unlink()
+                else:
+                    _write(path, old[path])
+            except OSError:
+                pass                            # its .bak still holds the old text
         raise
 
 
@@ -163,6 +166,43 @@ def replace_files(main: Path, texts: dict) -> None:
         ConfigError: the configuration with the new texts is invalid (nothing changed).
     """
     _commit(main, dict(texts), lambda cfg: None)
+
+
+def set_owner(main: Path, file, owner: str | None) -> str | None:
+    """Make ``owner`` the owner of the drop-in ``file`` (``udevmon files own``): write
+    ``# udevmon: managed by OWNER`` as its first line, replacing an owner line already
+    there, or creating the drop-in with only that line. With ``owner`` None, remove the
+    owner line (``files disown``); a missing file then stays missing. Writes nothing
+    when the file already says so. Returns the owner the file had before, or None.
+
+    Raises:
+        ConfigError: ``file`` is the main file or not a drop-in, or ``owner`` is not a
+            valid name.
+    """
+    if owner is not None and not cfgmod.NAME_RE.match(owner):
+        raise cfgmod.ConfigError([f"invalid owner name {owner!r} (use letters, digits, "
+                                  "_ . -)"])
+    path = cfgmod.dropin_path(main, str(file), "the file")
+    if path == main:
+        raise cfgmod.ConfigError(["only a drop-in (config.d/NAME.toml) can have an owner; "
+                                  "the main file is always your own"])
+    old = _read(path) if path.exists() else None
+    if old is None and owner is None:
+        return None
+    text = old or ""
+    first, newline, rest = text.partition("\n")
+    before = cfgmod.OWNER_RE.match(first.rstrip("\r"))
+    if before:
+        text = rest
+        if owner is None:           # and the one blank line an edit puts after it
+            text = text[2:] if text.startswith("\r\n") else \
+                text[1:] if text.startswith("\n") else text
+    if owner is not None:
+        eol = "\r\n" if "\r\n" in (old or "") else "\n"
+        text = f"# udevmon: managed by {owner}{eol}" + text
+    if text != old:
+        _commit(main, {path: text}, lambda cfg: None)
+    return before.group(1) if before else None
 
 
 def _file(cfg, kind: str, name: str, main: Path) -> Path:

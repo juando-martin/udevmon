@@ -25,7 +25,10 @@ the suite (`tests/__init__.py`):
 A new test that needs a daemon, a session bus or the desktop must fake it the
 same way; `tests/test_notify.py` (the session bus) and
 `tests/test_control_protocol.py` (a control socket on a real main loop) show
-how.
+how. The GUI's dialogs (`tests/gui_dialog_cases.py`) run in a child process
+on a private `broadwayd`, GTK's off-screen backend (package `libgtk-3-bin`),
+since GTK picks its display when it is first imported; without it they are
+skipped.
 
 After writing a test for a rule, break the rule in the code on purpose and check
 that the test fails (a quick mutation check). It catches a test that passes for
@@ -54,6 +57,19 @@ man pages where relevant, README, SPECIFICATIONS, and the changelog.
 - Man pages: when a page's content changes, set the date in its `.TH` line to
   the day of the change (`man/udevmon.1`, `man/udevmon.toml.5`).
 - Prose is plain and short; examples are real commands that work.
+- Every string the GUI shows goes through `_` from `udevmon.gui.i18n` (domain
+  `udevmon`), including the GTK-free `gui.model` and `gui.rows`; a test
+  refuses a GUI module that imports `gettext` itself. Put values in with
+  `.format(name=...)`, not f-strings, so a translation can move them. No
+  translation ships yet. To start one, extract the strings and compile the
+  catalogue into the package:
+
+  ```
+  xgettext -L Python -k_ --from-code=UTF-8 -o udevmon.pot src/udevmon/gui/*.py
+  msginit -i udevmon.pot -l es -o es.po        # then translate es.po
+  mkdir -p src/udevmon/gui/locale/es/LC_MESSAGES
+  msgfmt -o src/udevmon/gui/locale/es/LC_MESSAGES/udevmon.mo es.po
+  ```
 - Every Python file starts with the license header (after a `#!` line):
 
   ```

@@ -1,6 +1,6 @@
 .\" Manual page for the udevmon configuration file. Keep it in step with
 .\" src/udevmon/config.py: tests/test_manpages.py fails when a key is missing.
-.TH UDEVMON.TOML 5 "2026-11-11" "udevmon" "File Formats"
+.TH UDEVMON.TOML 5 "2026-12-11" "udevmon" "File Formats"
 .SH NAME
 udevmon.toml \- configuration file of udevmon
 .SH DESCRIPTION
@@ -85,6 +85,18 @@ Their devices, tags and actions join those of the main file: an action of one fi
 may use a device or tag of another.
 This lets a program that installs actions keep them in a file of its own, which
 it can replace or delete whole.
+Such a program should make the first line of its file
+.RS
+.EX
+# udevmon: managed by NAME
+.EE
+.RE
+so that
+.B udevmon check
+names it as the file's owner and the GUI does not change the file's entries.
+.B udevmon files own \fIFILE NAME\fR
+writes that line, also as a step of
+.BR "udevmon apply" .
 .PP
 The actions of one event run by their
 .B order

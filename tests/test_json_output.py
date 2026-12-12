@@ -125,6 +125,15 @@ class CheckTests(Base):
         self.assertEqual((data["devices"], data["tags"], data["actions"]), (2, 1, 2))
         self.assertEqual([f["dropin"] for f in data["files"]], [None, "50-tool"])
         self.assertEqual(data["files"][1]["devices"], 1)
+        self.assertEqual([f["owner"] for f in data["files"]], [None, None])
+
+    def test_a_drop_in_names_its_owner_on_its_first_line(self):
+        dropin = self.cfg.with_suffix(".d") / "50-tool.toml"
+        dropin.write_text("# udevmon: managed by some-tool\n" + dropin.read_text())
+        data = self.json_of("check", "--json")
+        self.assertEqual([f["owner"] for f in data["files"]], [None, "some-tool"])
+        rc, out, _ = self.run_cli("check")
+        self.assertIn("config.d/50-tool.toml (managed by some-tool):", out)
 
     def test_errors_are_in_the_json_and_give_status_1(self):
         self.cfg.write_text('[devices.a]\nmatch = {}\n')
