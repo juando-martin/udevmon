@@ -25,8 +25,9 @@ TOPLEVELS = ("window", "dialog", "messagedialog", "popover", "menu", "tooltip")
 SELECTORS = {"text": ", ".join(TOPLEVELS), "titles": ".udevmon-big",
              "code": ".monospace, .monospace *"}
 
-#: Above the application's own styles, so a chosen font wins over them.
-PRIORITY = Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1
+#: How far above the application's own styles (``STYLE_PROVIDER_PRIORITY_APPLICATION``)
+#: the chosen fonts go, so that they win over them.
+ABOVE_APPLICATION = 1
 
 _provider: Gtk.CssProvider | None = None
 
@@ -65,7 +66,8 @@ def apply(fonts: dict[str, str]) -> None:
     screen = Gdk.Screen.get_default()
     if _provider is None:
         _provider = Gtk.CssProvider()
-        Gtk.StyleContext.add_provider_for_screen(screen, _provider, PRIORITY)
+        Gtk.StyleContext.add_provider_for_screen(
+            screen, _provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + ABOVE_APPLICATION)
     _provider.load_from_data(css(fonts).encode())
 
 

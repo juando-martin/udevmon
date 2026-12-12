@@ -18,6 +18,12 @@ their pinned version.
 
 ## [Unreleased]
 
+### Fixed
+
+- The online manual builds again: 0.11.0's failed on Read the Docs, which
+  has no GTK, so it still showed 0.10.1. The tests pass on Python 3.10 and
+  without GTK again.
+
 ## [0.11.0] - 2026-12-12
 
 ### Added

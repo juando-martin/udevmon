@@ -277,7 +277,7 @@ class EditTests(unittest.TestCase):
 
 class HelpTests(unittest.TestCase):
     def test_the_help_pages_are_the_project_urls(self):
-        import tomllib
+        from udevmon.config import tomllib     # tomli on Python 3.10
         root = Path(__file__).resolve().parent.parent
         urls = tomllib.loads((root / "pyproject.toml").read_text())["project"]["urls"]
         self.assertEqual(M.HELP_URLS, {"guide": urls["Documentation"],
