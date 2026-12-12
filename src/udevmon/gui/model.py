@@ -627,7 +627,7 @@ def save(snapshot: Snapshot, steps: list[list[str]], *, reload: bool = True) -> 
 
 #: The pages the Help menu opens (the same as ``[project.urls]`` in pyproject.toml).
 HELP_URLS = {
-    "guide": "https://udevmon.readthedocs.io/",
+    "guide": "https://udevmon.readthedocs.io/en/stable/gui.html",
     "news": "https://github.com/juando-martin/udevmon/blob/main/CHANGELOG.md",
     "problem": "https://github.com/juando-martin/udevmon/issues",
     "home": "https://github.com/juando-martin/udevmon",

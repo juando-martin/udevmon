@@ -3,8 +3,9 @@ Getting started
 
 udevmon needs Linux with udev and udisks2, Python 3.10 or later, and the
 ``pyudev``, ``PyGObject`` and ``tomlkit`` packages. It runs as you, usually
-as a systemd user service. ``README.md`` has the installation steps; the
-short path is::
+as a systemd user service. ``README.md`` has the installation steps. Without
+a terminal, ``udevmon gui`` does the same (:doc:`gui`); on the command line
+the short path is::
 
    udevmon scan                  # plug things in, name them
    udevmon actions add --device backup-disk mounted -- \

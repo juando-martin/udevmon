@@ -18,6 +18,12 @@ their pinned version.
 
 ## [Unreleased]
 
+### Added
+
+- **The online manual has a page for the GUI** (*The graphical interface*):
+  getting started, each screen, Help and fonts, and how it saves. The GUI's
+  Help button and F1 open it instead of the manual's front page.
+
 ## [0.11.1] - 2026-12-12
 
 ### Fixed

@@ -746,8 +746,9 @@ The window covers the everyday work without a terminal or the file:
 - **Background service:** start, stop, start at login, the menu entry, and
   **Restart** when the service still runs an older udevmon after an update.
 
-Its **Help** button (the question mark, or F1 for the guide) opens this
-guide online, what is new, and the issue tracker; **About udevmon** there
+Its **Help** button (the question mark, or F1 for the guide) opens the
+[GUI's page of the online manual](https://udevmon.readthedocs.io/en/stable/gui.html),
+which walks through the screens, what is new, and the issue tracker; **About udevmon** there
 shows the version, and says so when the background service still runs an
 older one (restart it after an update). When the running service speaks
 a protocol the window does not, the window says so instead of failing.

@@ -280,8 +280,12 @@ class HelpTests(unittest.TestCase):
         from udevmon.config import tomllib     # tomli on Python 3.10
         root = Path(__file__).resolve().parent.parent
         urls = tomllib.loads((root / "pyproject.toml").read_text())["project"]["urls"]
-        self.assertEqual(M.HELP_URLS, {"guide": urls["Documentation"],
-                                       "news": urls["Changelog"],
+        guide = M.HELP_URLS.pop("guide")
+        self.addCleanup(M.HELP_URLS.__setitem__, "guide", guide)
+        # the guide is the manual's page about the GUI, in its released version
+        self.assertEqual(guide, urls["Documentation"] + "en/stable/gui.html")
+        self.assertTrue((root / "docs" / "gui.rst").is_file())
+        self.assertEqual(M.HELP_URLS, {"news": urls["Changelog"],
                                        "problem": urls["Issues"],
                                        "home": urls["Homepage"]})
 

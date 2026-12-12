@@ -1678,8 +1678,9 @@ mocked up outside the repository; this section is the behaviour.
 - **Without a daemon** the GUI still works: it edits the configuration and
   shows what is plugged in. Test now and live results need the daemon and
   say so.
-- **Help:** a Help button in the header bar opens the user guide (also
-  F1), the changelog and the issue tracker in the web browser (the
+- **Help:** a Help button in the header bar opens the GUI's page of the
+  manual (`docs/gui.rst`, the released version on Read the Docs; also F1),
+  the changelog and the issue tracker in the web browser (from the
   `[project.urls]` of `pyproject.toml`, `gui.model.HELP_URLS`), and About:
   the GUI's version, and the daemon's when it differs ("restart it to use
   ..."), or that none runs (`gui.model.about_text`). Without an installed
