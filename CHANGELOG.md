@@ -18,6 +18,8 @@ their pinned version.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-12
+
 ### Added
 
 - **`udevmon gui`, a graphical interface (preview).** It shows whether the
