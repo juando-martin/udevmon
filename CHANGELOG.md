@@ -18,6 +18,8 @@ their pinned version.
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-12
+
 ### Fixed
 
 - The online manual builds again: 0.11.0's failed on Read the Docs, which
