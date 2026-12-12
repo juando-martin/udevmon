@@ -18,6 +18,8 @@ their pinned version.
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-12
+
 ### Added
 
 - **The online manual has a page for the GUI** (*The graphical interface*):
