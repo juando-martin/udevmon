@@ -167,6 +167,8 @@ class _Lines:
             if len(self.buf) > self.limit and b"\n" not in self.buf:
                 raise ValueError(f"line longer than {self.limit} bytes")
         line, _, self.buf = self.buf.partition(b"\n")
+        if len(line) > self.limit:     # (it can end in the chunk that crossed the limit)
+            raise ValueError(f"line longer than {self.limit} bytes")
         return line
 
 
@@ -307,9 +309,13 @@ class ControlServer:
                     return
                 if not line.strip():
                     continue
+                new = len(subs)
                 reply = self._answer(line, conn, mutex, subs)
                 if reply is not None and not self._send(conn, mutex, reply):
                     return
+                for sub in subs[new:]:        # notifications only after the reply
+                    threading.Thread(target=self._notify, args=(conn, mutex, sub),
+                                     daemon=True, name="control-events").start()
         finally:
             for sub in subs:
                 sub.close()
@@ -321,7 +327,7 @@ class ControlServer:
         """The reply to one line (a request, a notification or a batch), or None."""
         try:
             message = json.loads(line)
-        except ValueError as e:
+        except (ValueError, RecursionError) as e:          # (deep nesting: the latter)
             return _error(None, PARSE_ERROR, "bad-request", f"not JSON: {e}")
         if isinstance(message, list):
             if not message:
@@ -359,9 +365,7 @@ class ControlServer:
                         self._subscriptions.discard(sub)
                     if closing is not None:
                         closing(sub)
-                extra.on_close = closed
-                threading.Thread(target=self._notify, args=(conn, mutex, extra),
-                                 daemon=True, name="control-events").start()
+                extra.on_close = closed               # (sending starts after the reply)
         except Refused as e:
             return None if notification else _error(id_, e.code, e.error, e.message, **e.data)
         except Exception as e:                        # never leave the client hanging
@@ -471,7 +475,7 @@ class Connection:
             raise NotRunning("the daemon closed the connection")
         try:
             message = json.loads(line)
-        except ValueError as e:
+        except (ValueError, RecursionError) as e:
             raise ProtocolError(f"not JSON: {e}") from None
         if not isinstance(message, dict):
             raise ProtocolError("not a JSON object")

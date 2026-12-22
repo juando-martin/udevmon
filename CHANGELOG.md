@@ -41,6 +41,16 @@ their pinned version.
   that is not UTF-8, are reported as problems instead of a traceback;
   `max_workers` must be a whole number (2.9 was taken as 2) and `debounce` a
   number (not `true`).
+- **`trigger --json`** prints every documented field on every outcome, failures
+  included (`event`, `device`, `things` and `statuses` were missing), and a
+  malformed answer from the daemon gives exit status 7, not a traceback.
+- **`service install` and `gui install`** quote the command line by the rules
+  of systemd units and of desktop entries (shell quoting broke on `%`, `$` and
+  backslashes) and write `--config` as an absolute path.
+- **The control socket** refuses a request line over 64 KiB even when it ends
+  in the chunk that crosses the limit, answers JSON nested too deep with a
+  parse error, sends a subscription's reply before its first notification, and
+  refuses malformed `subscribe` lists.
 - **Editing a symlinked configuration file** writes where the link points
   instead of replacing the link, and every edited file keeps its permissions;
   appending to a CRLF file keeps CRLF. If undoing a failed edit fails too, the

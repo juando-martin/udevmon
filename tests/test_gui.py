@@ -67,7 +67,7 @@ class LauncherTests(unittest.TestCase):
     def test_an_explicit_config_goes_into_the_launcher(self):
         run_cli("--config", "/some/where/config.toml", "gui", "install")
         text = launcher.desktop_path().read_text()
-        self.assertIn("--config /some/where/config.toml gui", text)
+        self.assertIn('"--config" "/some/where/config.toml" gui', text)
 
     def test_a_foreign_launcher_is_left_alone(self):
         path = launcher.desktop_path()

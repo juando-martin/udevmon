@@ -1169,7 +1169,10 @@ def _trigger_reply(args) -> tuple[int, dict]:
     from .daemon import _same_file, running_daemon
 
     def fail(status, error, message):
-        return status, {"ok": False, "error": error, "message": message}
+        # the same fields as a success (spec 8.6), so a script can read any outcome
+        return status, {"ok": False, "error": error, "message": message,
+                        "event": args.event, "device": args.device, "things": [],
+                        "statuses": None}
     found = running_daemon()
     if found is None:
         return fail(TRIGGER_NOT_RUNNING, "not-running",
@@ -1190,21 +1193,24 @@ def _trigger_reply(args) -> tuple[int, dict]:
             status = TRIGGER_NO_ANSWER
         else:
             status = TRIGGER_UNKNOWN_DEVICE if e.error == "unknown-device" else TRIGGER_REFUSED
-        return status, {"ok": False, "error": e.error, "message": e.message}
+        return fail(status, e.error, e.message)
     except (OSError, ValueError) as e:            # ProtocolError is a ValueError
         return fail(TRIGGER_NO_ANSWER, "no-answer", f"no usable answer from the daemon: {e}")
-    if not isinstance(reply, dict):
+    try:
+        statuses = [{"action": x["action"], "status": x["status"],
+                     "failure": x.get("failure"), "output": x.get("output", [])}
+                    for x in reply.get("statuses", [])]
+        answer = {
+            "ok": True, "error": None, "message": None, "event": reply["event"],
+            "device": reply["device"],
+            "things": [{"thing": t["thing"], "actions": t["actions"],
+                        "skipped": [{"action": n, "reason": r} for n, r in t["skipped"]]}
+                       for t in reply["things"]],
+            "statuses": statuses if args.wait else None}
+    except (AttributeError, KeyError, TypeError, ValueError):
         return fail(TRIGGER_NO_ANSWER, "no-answer", "no usable answer from the daemon")
-    statuses = [{"action": x["action"], "status": x["status"], "failure": x.get("failure"),
-                 "output": x.get("output", [])} for x in reply.get("statuses", [])]
     failed = any(x["status"] != 0 for x in statuses)
-    return (TRIGGER_FAILED if failed else 0), {
-        "ok": True, "error": None, "message": None, "event": reply["event"],
-        "device": reply["device"],
-        "things": [{"thing": t["thing"], "actions": t["actions"],
-                    "skipped": [{"action": n, "reason": r} for n, r in t["skipped"]]}
-                   for t in reply["things"]],
-        "statuses": statuses if args.wait else None}
+    return (TRIGGER_FAILED if failed else 0), answer
 
 
 def cmd_trigger(args):
@@ -1241,7 +1247,11 @@ def cmd_trigger(args):
 def cmd_service_install(args):
     """``udevmon service install``: write the systemd user unit (and start it with ``--now``)."""
     from .service import install
-    unit = install(args.dest, args.now, args.config if args.config_explicit else None)
+    try:
+        unit = install(args.dest, args.now, args.config if args.config_explicit else None)
+    except ValueError as e:                     # a path the unit cannot hold
+        print(f"error: {e}", file=sys.stderr)
+        return 1
     print(f"Wrote {unit}")
     if args.dest is None and not args.now:
         print("Enable it with: systemctl --user enable --now udevmon.service")
@@ -1264,7 +1274,11 @@ def cmd_gui_install(args):
     """``udevmon gui install``: put udevmon in the applications menu (a launcher and an
     icon in the user's data folder)."""
     from .gui import launcher
-    desktop, icon = launcher.install(args.config if args.config_explicit else None)
+    try:
+        desktop, icon = launcher.install(args.config if args.config_explicit else None)
+    except ValueError as e:                     # a path the launcher cannot hold
+        print(f"error: {e}", file=sys.stderr)
+        return 1
     print(f"Wrote {desktop}")
     print(f"Wrote {icon}")
     return 0

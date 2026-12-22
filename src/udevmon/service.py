@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import os
-import shlex
 import shutil
 import subprocess
 import sys
@@ -31,11 +30,25 @@ WantedBy=default.target
 
 
 def _exe(config: Path | None) -> str:
+    """The command line for ``ExecStart``, in systemd's own quoting: each word in double
+    quotes (C escapes), ``%`` as ``%%`` and ``$`` as ``$$``, which systemd would expand.
+    A relative config path is made absolute: the service does not start where we are."""
     found = shutil.which("udevmon")
     parts = [found] if found else [sys.executable, "-m", "udevmon"]
     if config:
-        parts += ["--config", str(config)]
-    return " ".join(shlex.quote(p) for p in parts)
+        parts += ["--config", os.path.abspath(os.path.expanduser(config))]
+    if any(c in parts[0] for c in '"\\'):
+        raise ValueError(f"systemd refuses a program path with \" or \\ in it: {parts[0]}")
+    return " ".join(_systemd_word(p, first=i == 0) for i, p in enumerate(parts))
+
+
+def _systemd_word(word: str, first: bool = False) -> str:
+    """One word of ``ExecStart``. ``$`` is doubled only in arguments: in the program
+    path systemd takes it as it is."""
+    if any(c in word for c in "\n\r"):
+        raise ValueError(f"a line break in {word!r} cannot go into a systemd unit")
+    word = word.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
+    return '"' + (word if first else word.replace("$", "$$")) + '"'
 
 
 def unit_dir() -> Path:

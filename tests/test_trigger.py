@@ -270,7 +270,9 @@ class CliTests(unittest.TestCase):
         rc, out, err, _ = self.run_cli("trigger", "key", "--json", running=None)
         self.assertEqual((rc, err), (3, ""))
         self.assertEqual({k: v for k, v in json.loads(out).items() if k != "message"},
-                         {"exit_status": 3, "ok": False, "error": "not-running"})
+                         {"exit_status": 3, "ok": False, "error": "not-running",
+                          "event": "startup", "device": "key", "things": [],
+                          "statuses": None})
         rc, out, _, _ = self.run_cli("trigger", "key", "--json",
                                      reply={"ok": False, "error": "paused", "message": "m"})
         self.assertEqual((rc, json.loads(out)["error"]), (6, "paused"))

@@ -1043,7 +1043,10 @@ always exits 0. It imports neither `gi` nor `pyudev`.
 `service install` writes `~/.config/systemd/user/udevmon.service`
 (`Type=simple`, `Restart=on-failure`, `ExecStart=<this program> run`,
 `ExecReload=… reload`, `MemoryMax=100M`, `TimeoutStopSec=120` so `shutdown` actions can finish), then `systemctl --user daemon-reload`;
-`--now` also runs `enable --now`. Hardening options that would confine
+`--now` also runs `enable --now`. The command line is written in systemd's own
+quoting (each word in double quotes, `%` as `%%`, `$` in an argument as `$$`), and
+`--config` as an absolute path; a program path with `"` or `\` in it, which systemd
+refuses, or a line break anywhere is an error (exit 1). Hardening options that would confine
 actions (`NoNewPrivileges`, `ProtectSystem`…) are deliberately not set, since
 actions are user scripts.
 
@@ -1260,7 +1263,8 @@ GUI, its first real client, leaves preview (§12); until then it is internal
   a second at most), so the error is not lost to a reset. If the socket cannot
   be opened the daemon logs a warning and runs without it.
 - **JSON-RPC 2.0**, one compact JSON object (or batch array) per line, UTF-8.
-  A request line is at most 64 KiB (`MAX_REQUEST`); a line from the daemon
+  A request line is at most 64 KiB (`MAX_REQUEST`; a longer one ends the
+  connection, and JSON nested too deep to read is a parse error); a line from the daemon
   may be up to 64 MiB (`MAX_REPLY`: `present` on a busy machine is tens of
   KiB). A connection stays open for any number of requests, read and answered
   in order by the connection's own thread; each request is handled on the
@@ -1309,8 +1313,9 @@ GUI, its first real client, leaves preview (§12); until then it is internal
     configuration is invalid; the daemon then keeps the previous one.
   - `subscribe {notify: [str], kinds: [str], devices: [str], tags: [str],
     system: bool}` → `{seq, present}`: what `present` gives, taken at the same
-    moment on the main loop, then notifications until the connection closes.
-    Other requests still work on the connection.
+    moment on the main loop, then notifications until the connection closes;
+    the first one is sent after this reply. Other requests still work on the
+    connection.
 - **Events and notifications.** Every event the sources report gets the next
   number (`Event.seq`, from 1); a triggered event and the exit pass's
   `shutdown` events are numbered too. A subscriber is sent, for each event its
@@ -1566,7 +1571,9 @@ mocked up outside the repository; this section is the behaviour.
   exits with the package to install (`gir1.2-gtk-3.0`, `gtk3`).
 - `udevmon gui install|uninstall` writes or removes a `.desktop` launcher and
   icon under `~/.local/share` (as `service install` and `completion install`
-  do), so it shows in the applications menu.
+  do), so it shows in the applications menu. Its `Exec` line is quoted by the
+  desktop entry rules (double quotes, then the string escapes and `%%`), with
+  `--config` as an absolute path.
 - One window, one instance (`Gtk.Application`, a second start raises it). No
   tray icon in the first version.
 

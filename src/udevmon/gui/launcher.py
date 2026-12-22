@@ -9,7 +9,6 @@ missing library gives a sentence instead of a traceback.
 from __future__ import annotations
 
 import os
-import shlex
 import shutil
 import sys
 from importlib import resources
@@ -67,11 +66,22 @@ def icon_path() -> Path:
 
 
 def _exe(config: Path | None = None) -> str:
+    """The command line for ``Exec``, quoted as the desktop entry specification says:
+    each word in double quotes with ``"``, `` ` ``, ``$`` and ``\\`` escaped, then every
+    backslash doubled (the string escapes) and ``%`` written ``%%`` (field codes). A
+    relative config path is made absolute: a launcher does not start where we are."""
     found = shutil.which("udevmon")
     parts = [found] if found else [sys.executable, "-m", "udevmon"]
     if config:
-        parts += ["--config", str(config)]
-    return " ".join(shlex.quote(p) for p in parts)
+        parts += ["--config", os.path.abspath(os.path.expanduser(config))]
+    return " ".join(_desktop_word(p) for p in parts)
+
+
+def _desktop_word(word: str) -> str:
+    if any(c in word for c in "\n\r"):
+        raise ValueError(f"a line break in {word!r} cannot go into a desktop entry")
+    quoted = '"' + "".join("\\" + c if c in '"`$\\' else c for c in word) + '"'
+    return quoted.replace("\\", "\\\\").replace("%", "%%")
 
 
 def is_ours(text: str) -> bool:
