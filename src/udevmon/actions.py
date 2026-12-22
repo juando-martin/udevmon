@@ -116,7 +116,7 @@ def run_action(action: Action, event: Event, device: str | None, tag: str | None
         log.info("[dry-run] action %r would run: %s", action.name, argv)
         return None
     log.info("action %r: %s %s%s", action.name, "starting (detached)" if action.detach
-             else "running", argv, f" in {cwd}" if cwd else "")
+             else "running", argv, f" in {cwd!r}" if cwd else "")
     home = os.path.expanduser("~")
     workdir = os.path.join(home, cwd) if cwd else home     # a relative cwd counts from home
     env = build_env(event, device, tag, variables, state_dir, program=argv[0], cwd=workdir)
@@ -148,11 +148,17 @@ def run_action(action: Action, event: Event, device: str | None, tag: str | None
         log.error("action %r timed out after %gs; terminating", action.name, action.timeout)
         outcome["failure"] = f"timed out after {action.timeout:g} s"
         _kill_group(proc)
+        deadline = time.monotonic() + KILL_GRACE
         try:
-            proc.wait(timeout=5)
+            proc.wait(timeout=KILL_GRACE)
         except subprocess.TimeoutExpired:
-            _kill_group(proc, signal.SIGKILL)
-            proc.wait()
+            pass
+        # the rest of the group too (spec 7.2): a child that ignores SIGTERM outlives
+        # the command itself, so wait for the group, not only for its leader
+        while _group_alive(proc) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        _kill_group(proc, signal.SIGKILL)
+        proc.wait()
         reader.join(timeout=1)
         outcome["output"] = tuple(tail)
         return None
@@ -163,13 +169,17 @@ def run_action(action: Action, event: Event, device: str | None, tag: str | None
 
 
 _DRAIN_WAIT = 0.2      # seconds to let the reader catch up after the command has exited
+MAX_LINE = 64 * 1024   #: characters of output read at a time (an endless line is logged in pieces)
 
 
 def _pump(action, proc, tail=None) -> None:
     """Log the command's output line by line until its last writer closes the pipe, keeping
     the last lines in ``tail`` (a bounded deque)."""
     try:
-        for line in proc.stdout:
+        while True:
+            line = proc.stdout.readline(MAX_LINE)   # a longer line comes in pieces
+            if not line or not isinstance(line, str):
+                break
             line = line.rstrip("\r\n")
             log.info("[%s] %s", action.name, line)
             if tail is not None:
@@ -191,6 +201,20 @@ def _reap(action, proc) -> None:
 def _log_exit(action, status: int, kind: str = "") -> None:
     log.log(logging.INFO if status == 0 else logging.WARNING,
             "%saction %r exited with status %d", kind, action.name, status)
+
+
+KILL_GRACE = 5.0       #: seconds between SIGTERM and SIGKILL for a command that timed out
+
+
+def _group_alive(proc) -> bool:
+    """Whether anything is left in the command's process group."""
+    try:
+        os.killpg(proc.pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 def _kill_group(proc, sig=signal.SIGTERM):
@@ -384,14 +408,27 @@ class ActionRunner:
         # the wait that a stop interrupts: a shutdown event's retries are cut short only
         # by shutdown(wait=False)
         interrupt = self._cancelled if event.kind == SHUTDOWN else self._stopping
+        status = None
         for attempt in range(1, attempts + 1):
+            if attempt > 1 and pause_flag.is_paused():        # paused during the wait
+                log.warning("action %r failed with status %d; automation is paused, so not "
+                            "retrying", action.name, status)
+                return status
             outcome.clear()
             outcome["attempts"] = attempt
-            if self._cancelled.is_set():
-                log.warning("action %r: the daemon is stopping, so not started", action.name)
-                outcome["skipped"] = "not started: the daemon is stopping"
-                return None
             with self._slots:
+                # checked once the slot is ours: the wait for it can be long, and nothing
+                # starts after a stop or while paused (spec 8.5), even what was queued
+                if self._cancelled.is_set():
+                    log.warning("action %r: the daemon is stopping, so not started",
+                                action.name)
+                    outcome["skipped"] = "not started: the daemon is stopping"
+                    return None
+                if attempt == 1 and pause_flag.is_paused():
+                    log.warning("action %r: automation is paused, so not started",
+                                action.name)
+                    outcome["skipped"] = "not started: automation is paused"
+                    return None
                 status = run_action(action, event, job.device, job.tag, dry_run=self.dry_run,
                                     variables=job.vars, state_dir=self._state_dir(event),
                                     outcome=outcome)

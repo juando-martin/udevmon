@@ -26,6 +26,17 @@ their pinned version.
   what it cannot read with certainty (such here-documents, a placeholder after
   a backslash, a command that also uses `$1`, `$@` or `$#`), and a placeholder
   followed by `}` no longer loses that brace when the command runs.
+- **A timed-out action's child processes** that ignore SIGTERM are now killed
+  with the rest of its group after 5 seconds, as documented; only the command
+  itself used to get SIGKILL.
+- **Pausing stops queued work too:** an action waiting for a free slot, or for
+  its next retry, no longer starts once automation is paused; nor once the
+  daemon is stopping.
+- **A command's endless output line** is logged in pieces instead of being
+  held in memory whole; a hardware-chosen `cwd` is quoted in the log, so a
+  newline in a label cannot forge a log line.
+- **`reload` says when `max_workers` changed**, which (like `udev_filters`)
+  needs a restart.
 
 ## [0.11.2] - 2026-12-12
 

@@ -107,7 +107,9 @@ class RetryTests(Base):
 
     def test_it_stops_when_automation_is_paused(self):
         self.statuses = [1, 1, 0]
-        self.paused.side_effect = [False, True]
+        # asked before the 1st attempt, before its retry's wait, after it (before the 2nd
+        # attempt), and before the 2nd's retry wait, where it is paused
+        self.paused.side_effect = [False, False, False, True]
         stop = FakeStop()
         _, messages = self.run_job(job(retries=5), stop)
         self.assertEqual(len(self.calls), 2)

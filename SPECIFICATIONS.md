@@ -723,14 +723,18 @@ first two, None when it is missing.
 
 `actions.run_action` starts the command with `Popen` (never a shell), in its own
 session, with stdin closed and stdout and stderr on one pipe. A reader thread logs the
-pipe line by line (`[action] line`) until its last writer closes it; it outlives the
+pipe line by line (`[action] line`; a line longer than 64 Ki characters in pieces)
+until its last writer closes it; it outlives the
 command if a program the command left running still holds the pipe, so such a
 program can keep writing without a broken pipe.
 
 - **Normal action:** the runner waits for the *process* to exit, with the action's
   `timeout`, and not for the pipe. It lets the reader catch up for at most 0.2 s, then
   logs the exit status (INFO for 0, WARNING otherwise) and returns it. On timeout the
-  process group is sent SIGTERM, then SIGKILL after 5 s, and the action returns None.
+  process group is sent SIGTERM, then SIGKILL after 5 s (or as soon as the whole group
+  is gone), and the action returns None. A command waiting for a free slot (or for
+  its next attempt) is not started if the daemon is stopping or automation was
+  paused meanwhile.
   The timeout and the kill apply only while the command itself is running.
 - **`detach = true`:** the command is started the same way and `run_action` returns
   None at once. A reaper thread logs its exit status when it ends (prefixed

@@ -1149,7 +1149,7 @@ def cmd_reload(args):
     print(f"Reloaded the running daemon: {result['devices']} device(s), "
           f"{result['actions']} action(s).")
     if result.get("restart_needed"):
-        print("udev_filters changed: restart the daemon to apply them.")
+        print("udev_filters or max_workers changed: restart the daemon to apply them.")
     return 0
 
 

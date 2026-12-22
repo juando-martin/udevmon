@@ -488,9 +488,11 @@ class Daemon:
         problems) and ``restart_needed``.
         """
         new = cfgmod.load(self.config_path)
-        restart = new.settings.udev_filters != self.cfg.settings.udev_filters
-        if restart:
-            log.warning("udev_filters changed; restart the daemon to apply")
+        changed = [k for k in ("udev_filters", "max_workers")
+                   if getattr(new.settings, k) != getattr(self.cfg.settings, k)]
+        restart = bool(changed)
+        for k in changed:
+            log.warning("%s changed; restart the daemon to apply it", k)
         self.cfg = new
         self.engine.set_config(new)
         warnings = [*new.warnings, *cfgmod.command_problems(new)]
