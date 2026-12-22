@@ -199,7 +199,14 @@ class ShellError(ValueError):
     use it, or could not be kept from splitting it)."""
 
 
-_HEREDOC = re.compile(r"<<(-?)[ \t]*(['\"]?)([A-Za-z0-9_]+)\2")
+#: The start of a here-document's end word (after ``<<`` or ``<<-``), and the word itself:
+#: up to a blank or an operator character.
+_HEREDOC = re.compile(r"<<(-?)[ \t]*([^\s;&|<>()]+)")
+#: An end word the GUI can read: a plain word, or one quoted as a whole.
+_HEREDOC_WORD = re.compile(r"([A-Za-z0-9_]+)|'([A-Za-z0-9_]+)'|\"([A-Za-z0-9_]+)\"")
+#: The shell's own arguments (``$1``, ``${2}``, ``$@``, ``$*``, ``$#``), which the values
+#: of placeholders take.
+_POSITIONAL = re.compile(r"\$(?:[1-9@*#]|\{[#]?[1-9@*#])")
 
 #: Where a value cannot go in shell text, and what to say instead.
 _NO_VALUE = {
@@ -210,6 +217,11 @@ _NO_VALUE = {
                "sum"),
     "quoted-heredoc": _("{{{name}}} is inside a here-document whose end word is quoted, "
                         "where the shell would not use its value"),
+    "escaped": _("{{{name}}} follows a backslash, which would change what the shell "
+                 "makes of its value; remove the backslash"),
+    "unknown-heredoc": _("{{{name}}} comes after a here-document whose end word is not a "
+                         "plain word (letters, digits, _), so where its text ends cannot "
+                         "be told; use a plain end word"),
 }
 
 
@@ -228,6 +240,7 @@ def _value_forms(text: str) -> list[str]:
     escaped, push = False, None
     pending: list[tuple[str, bool, bool]] = []  # here-documents announced on this line
     body = None                             # (end word, quoted, strip tabs) while inside one
+    unknown = False                         # after a here-document it cannot read
     at_line_start = True
     i = 0
     while i < len(text):
@@ -247,7 +260,11 @@ def _value_forms(text: str) -> list[str]:
             i += 1
             continue
         kind, quote, _depth = stack[-1]
-        if any(frame[0] == "arith" for frame in stack):
+        if unknown:
+            forms.append("unknown-heredoc")  # past an end word it cannot read: no guess
+        elif escaped and quote != "single":
+            forms.append("escaped")
+        elif any(frame[0] == "arith" for frame in stack):
             forms.append("arith")           # even in a $(...) inside: bash would evaluate it
         elif kind == "backtick":
             forms.append(kind)
@@ -291,8 +308,17 @@ def _value_forms(text: str) -> list[str]:
                 top[2] -= 1
             else:
                 stack.pop()
-        elif ch == "<" and (found := _HEREDOC.match(text, i)):
-            pending.append((found.group(3), bool(found.group(2)), bool(found.group(1))))
+        elif ch == "<" and text.startswith("<<<", i):
+            forms.extend(forms[-1:] * 2)              # a here-string: ordinary text follows
+            i += 3
+            continue
+        elif ch == "<" and kind != "arith" and (found := _HEREDOC.match(text, i)):
+            word = _HEREDOC_WORD.fullmatch(found.group(2))
+            if word is None:
+                unknown = True
+            else:
+                pending.append((word.group(1) or word.group(2) or word.group(3),
+                                word.group(1) is None, bool(found.group(1))))
         elif ch == "\n" and pending:
             body = pending.pop(0)
             at_line_start = True
@@ -321,6 +347,12 @@ def shell_run(text: str) -> list[str]:
         raise ShellError(_("values cannot be used in a command that has `case` together "
                            "with $(...); put the command in a script"))
     forms = _value_forms(text)
+    if any(m.group(1) for m in cfgmod.PLACEHOLDER_RE.finditer(text)) and any(
+            forms[m.start()] not in ("single", "quoted-heredoc", "escaped")
+            for m in _POSITIONAL.finditer(text)):
+        # (in single quotes, as for awk '{print $1}', the shell does not read them)
+        raise ShellError(_("the command uses the shell's own arguments ($1, $@, $#...), "
+                           "which the values take; put the command in a script"))
     out, last = [], 0
     for m in cfgmod.PLACEHOLDER_RE.finditer(text):
         name = m.group(1)
@@ -333,7 +365,17 @@ def shell_run(text: str) -> list[str]:
             names.append(name)
         n = names.index(name) + 1
         out.append(text[last:m.start()])
-        out.append(f"${{{n}}}" if form == "bare" else f'"${{{n}}}"')
+        if form != "bare":
+            out.append(f'"${{{n}}}"')
+        elif text.startswith("}", m.end()):
+            # ${N} followed by a "}" would read as "}}", an escaped brace, when the command
+            # runs; $N cannot merge with it (and a tenth value cannot be written so)
+            if n > 9:
+                raise ShellError(_("{{{name}}} is followed by }}, and the command has too "
+                                   "many values to write it safely").format(name=name))
+            out.append(f"${n}")
+        else:
+            out.append(f"${{{n}}}")
         last = m.end()
     out.append(text[last:])
     if not names:
@@ -360,7 +402,8 @@ def shell_text(run) -> str | None:
         names.append(found.group(1))
     text = run[2]
     for n, name in enumerate(names, 1):
-        text = text.replace(f'"${{{n}}}"', f"{{{name}}}").replace(f"${{{n}}}", f"{{{name}}}")
+        text = re.sub(rf'"\$\{{{n}\}}"|\$\{{{n}\}}|\${n}(?![0-9])',
+                      lambda _m, name=name: f"{{{name}}}", text)
     try:
         return text if shell_run(text) == run else None
     except ShellError:

@@ -1620,7 +1620,13 @@ mocked up outside the repository; this section is the behaviour.
    here-document with a quoted end word (the shell would not expand it),
    inside backquotes, and anywhere inside `$((...))`, even within a
    `$(...)` there, since bash evaluates such text as code
-   (`x[$(cmd)]`). What the command itself does with a value (`eval`,
+   (`x[$(cmd)]`). It refuses what it cannot read with certainty rather
+   than guess: anything after a here-document whose end word is not a
+   plain word (`EOF`, `'EOF'`, `"EOF"`; not `EOF-X` or `\EOF`), a
+   placeholder right after a backslash, and a command that also uses the
+   shell's own arguments (`$1`, `$@`, `$#`, outside single quotes), which
+   the values take. A placeholder followed by `}` is written `$N`, so its
+   brace cannot merge with that one into an escaped `}}`. What the command itself does with a value (`eval`,
    arithmetic on a variable that holds it) stays the user's code. A
    missing value still
    skips the action, since the placeholder is still a word of `run`. A

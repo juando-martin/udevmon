@@ -114,6 +114,44 @@ class ShellTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(M.shell_text(M.shell_run(text)), text)
 
+    def test_hard_to_read_text_is_refused_not_guessed(self):
+        # review 2026-12: each of these was once stored so that it ran differently
+        for text in ('cat <<EOF-X\nhi\nEOF-X\necho $(({fs_label}))',   # end word EOF-X
+                     "cat <<\\EOF\nx\nEOF\necho {fs_label}",          # escaped end word
+                     "printf '%s\\n' \\{fs_label}",                    # after a backslash
+                     'echo "\\{fs_label}"',
+                     'echo "${1}" {fs_label}', "echo $# {fs_label}",   # the shell's own args
+                     'echo "$@" {fs_label}'):
+            with self.subTest(text=text), self.assertRaises(M.ShellError):
+                M.shell_run(text)
+
+    def test_awk_fields_in_single_quotes_are_not_the_shells(self):
+        text = "df {mountpoint} | awk '{print $4}'"
+        self.assertEqual(M.shell_run(text)[2], "df \"${1}\" | awk '{print $4}'")
+
+    def test_a_brace_after_a_value_survives_expansion(self):
+        text = 'echo "${X:-{fs_label}}"'
+        run = M.shell_run(text)
+        self.assertEqual(C.expand(run, {"fs_label": "L"})[2], 'echo "${X:-$1}"')
+        self.assertEqual(M.shell_text(run), text)
+        self.assertEqual(self.run_sh('echo "${X:-{x}}"', "a b"), "a b\n")
+
+    def test_here_strings_and_shifts_are_not_here_documents(self):
+        self.assertEqual(M.shell_run("cat <<<{fs_label}")[2], 'cat <<<"${1}"')
+        self.assertEqual(M.shell_run("echo $((1 << 2)) {fs_label}")[2],
+                         'echo $((1 << 2)) "${1}"')
+
+    @unittest.skipUnless(shutil.which("bash"), "bash is not installed")
+    def test_a_label_never_runs_as_code_under_bash(self):
+        label = "a[$(echo RAN >&2)]"
+        for text in ("cat <<EOF\nx {x}\nEOF\necho {x}", 'echo "${Y:-{x}}" {x}',
+                     "cat <<<{x}"):
+            with self.subTest(text=text):
+                argv = C.expand(M.shell_run(text), {"x": label})
+                done = subprocess.run(["bash", *argv[1:]], capture_output=True, text=True)
+                self.assertNotIn("RAN", done.stderr)
+                self.assertIn(label, done.stdout)
+
     def test_other_commands_are_not_shell_text(self):
         self.assertIsNone(M.shell_text(["cp", "{mountpoint}", "/x"]))
         self.assertIsNone(M.shell_text(["sh", "-c", "x", "other", "{a}"]))

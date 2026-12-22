@@ -18,6 +18,15 @@ their pinned version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The GUI's shell commands:** a placeholder after a here-document whose end
+  word was not a plain word (`<<EOF-X`) was not refused inside `$((...))`, so
+  where `sh` is bash a drive label could run code. The editor now refuses
+  what it cannot read with certainty (such here-documents, a placeholder after
+  a backslash, a command that also uses `$1`, `$@` or `$#`), and a placeholder
+  followed by `}` no longer loses that brace when the command runs.
+
 ## [0.11.2] - 2026-12-12
 
 ### Added
