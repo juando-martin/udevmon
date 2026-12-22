@@ -395,12 +395,16 @@ class Daemon:
         current ``seq``, taken at the same moment (§8.9)."""
         from .control import Subscription
         notify = params.get("notify", ["event"])
+        if not isinstance(notify, list):
+            raise BadParams("subscribe: 'notify' must be a list")
         bad = [n for n in notify if n not in NOTIFY_KINDS] or ([] if notify else ["none"])
         if bad:
             raise BadParams(f"subscribe: 'notify' takes {', '.join(NOTIFY_KINDS)}, not "
                             f"{bad[0]!r}")
         kinds = params.get("kinds", [])
-        bad = [k for k in kinds if k not in VALID_KINDS]
+        if not isinstance(kinds, list):
+            raise BadParams("subscribe: 'kinds' must be a list")
+        bad = [k for k in kinds if not isinstance(k, str) or k not in VALID_KINDS]
         if bad:
             raise BadParams(f"subscribe: {bad[0]!r} is not an event kind")
 

@@ -78,7 +78,7 @@ def check_steps(steps) -> list[list[str]]:
 
 def texts(main: Path) -> dict[Path, str]:
     """The text of ``main`` and of each of its drop-ins, by path (what exists of them)."""
-    return {f: f.read_text() for f in [main, *cfgmod.dropin_files(main)] if f.exists()}
+    return {f: configedit._read(f) for f in [main, *cfgmod.dropin_files(main)] if f.exists()}
 
 
 def copy_config(tmp: Path, main: Path) -> tuple[Path, dict[Path, str]]:

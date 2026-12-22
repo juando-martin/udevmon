@@ -4,10 +4,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import shutil
+import stat
+import tempfile
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -106,11 +109,23 @@ def _read(path: Path) -> str:
 
 
 def _write(path: Path, text: str) -> None:
-    tmp = path.with_name(path.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", newline="", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(tmp, path)
+    """Replace the file's text atomically. A symlink is followed (its target is written,
+    the link stays) and the file keeps its mode (0600 for a new one)."""
+    path = Path(os.path.realpath(path))
+    try:
+        mode = stat.S_IMODE(os.stat(path).st_mode)
+    except FileNotFoundError:
+        mode = 0o600
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", newline="", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
 
 
 def _commit(main: Path, texts: dict, verify) -> None:
@@ -124,20 +139,32 @@ def _commit(main: Path, texts: dict, verify) -> None:
                 continue
             path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             if old[path] is not None:
-                shutil.copy2(path, path.with_name(path.name + ".bak"))
+                shutil.copy2(path, _bak(path))
             written.append(path)
             _write(path, text)
         verify(cfgmod.load(main))
-    except Exception:
+    except Exception as e:
+        lost = []
         for path in written:                    # each on its own: one failing stops none
             try:
                 if old[path] is None:
                     path.unlink()
                 else:
                     _write(path, old[path])
-            except OSError:
-                pass                            # its .bak still holds the old text
+            except OSError as why:
+                lost.append(f"{path} could not be put back ({why.strerror or why}); "
+                            + (f"its old text is in {_bak(path)}" if old[path] is not None
+                               else "remove it by hand"))
+        if lost:                                # say so: the file holds the bad text now
+            problems = e.problems if isinstance(e, cfgmod.ConfigError) else [str(e)]
+            raise cfgmod.ConfigError([*problems, *lost]) from e
         raise
+
+
+def _bak(path: Path) -> Path:
+    """Where the previous text of ``path`` is kept (beside its real file)."""
+    path = Path(os.path.realpath(path))
+    return path.with_name(path.name + ".bak")
 
 
 def _edit(path: Path, new_text: str, verify, main: Path | None = None) -> None:
@@ -216,7 +243,10 @@ def _target(main: Path, file) -> Path:
 
 
 def _append(path: Path, block: str) -> str:
-    old = path.read_text().rstrip("\n") if path.exists() else ""
+    old = _read(path).rstrip("\r\n") if path.exists() else ""
+    if "\r\n" in old:                            # keep the file's own line endings
+        block = block.replace("\r\n", "\n").replace("\n", "\r\n")
+        return (old + "\r\n\r\n" if old else "") + block
     return (old + "\n\n" if old else "") + block
 
 

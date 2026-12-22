@@ -464,3 +464,12 @@ class ScanThroughDaemonTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SubscribeParamsTests(unittest.TestCase):
+    setUp, call = DaemonMethodTests.setUp, DaemonMethodTests.call   # (not its tests again)
+
+    def test_malformed_lists_are_bad_params(self):
+        for params in ({"notify": 5}, {"kinds": "mounted"}, {"kinds": [["mounted"]]}):
+            with self.subTest(params=params), self.assertRaises(control.BadParams):
+                self.call("subscribe", **params)

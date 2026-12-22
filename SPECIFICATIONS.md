@@ -497,7 +497,10 @@ Rules:
 - Every edit is written only if the result re-parses with the strict reader and
   does what was asked; otherwise the file is left byte for byte as it was. A
   `config.toml.bak` is written before each edit. Line endings (LF or CRLF) and a
-  missing final newline are preserved. A comment above a removed block stays.
+  missing final newline are preserved. A comment above a removed block stays. A
+  symlinked file is edited where it points (the link stays; the `.bak` goes beside
+  the real file), and a file keeps its mode. The new text goes to a temporary file
+  with a unique name beside it, renamed over it.
 
 ### 6.0 Drop-in files
 
@@ -544,7 +547,8 @@ Rules:
   in the file that defines the entry; `devices disable` and the like may edit
   several files at once. A rename changes the references in every file and the
   header in the defining one. An edit is checked against the whole configuration, and every
-  file it wrote is rolled back on failure. Each edited file gets its own `.bak`.
+  file it wrote is rolled back on failure; a file that cannot be put back is named in
+  the error, with its `.bak`. Each edited file gets its own `.bak`.
 
 ### 6.1 Errors
 
@@ -671,7 +675,7 @@ first two, None when it is missing.
   `[PAUSED]` when paused.
 - `SIGHUP`, or `reload` on the control socket (§8.9): re-read config; on error
   keep the old config and log (`reload` also answers with the errors). Changes to
-  `udev_filters` need a restart (logged). Warnings (§6.2) are logged again.
+  `udev_filters` or `max_workers` need a restart (logged; `restart_needed`). Warnings (§6.2) are logged again.
 - The editing CLI commands, and `scan` after saving a device, ask the running
   daemon to reload (`daemon.reload_running`: the `reload` method, or `SIGHUP`
   when the socket does not answer) when its recorded config is the same file as

@@ -21,7 +21,9 @@ uses the desktop's font: the interface font for ``text``, its monospace font for
 from __future__ import annotations
 
 import configparser
+import contextlib
 import os
+import tempfile
 from pathlib import Path
 
 #: The kinds of text whose font can be chosen, in the order the dialog shows them.
@@ -69,8 +71,12 @@ def save(fonts: dict[str, str], file: Path | None = None) -> None:
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     lines = ["# udevmon's GUI settings (written by its Fonts dialog)", "[fonts]"]
     lines += [f"{role} = {fonts[role].strip()}" for role in ROLES if fonts.get(role, "").strip()]
-    tmp = target.with_name(target.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
-    os.replace(tmp, target)
+    fd, tmp = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+        os.replace(tmp, target)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise

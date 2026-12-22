@@ -37,6 +37,14 @@ their pinned version.
   newline in a label cannot forge a log line.
 - **`reload` says when `max_workers` changed**, which (like `udev_filters`)
   needs a restart.
+- **Malformed configuration files** such as `daemon = 1`, `on = 1`, or a file
+  that is not UTF-8, are reported as problems instead of a traceback;
+  `max_workers` must be a whole number (2.9 was taken as 2) and `debounce` a
+  number (not `true`).
+- **Editing a symlinked configuration file** writes where the link points
+  instead of replacing the link, and every edited file keeps its permissions;
+  appending to a CRLF file keeps CRLF. If undoing a failed edit fails too, the
+  error says so and where the old text is.
 
 ## [0.11.2] - 2026-12-12
 

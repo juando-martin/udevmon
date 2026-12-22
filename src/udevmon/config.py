@@ -330,10 +330,16 @@ def parse(data: dict, origins: dict | None = None, locate=None) -> Config:
 
     about(subject("daemon"))
     d = data.get("daemon", {})
+    if not isinstance(d, dict):
+        problems.append("[daemon] must be a table")
+        d = {}
     unknown("[daemon]", d, _DAEMON)
     try:
-        debounce = float(d.get("debounce", 1.0))
-        workers = int(d.get("max_workers", 4))
+        debounce, workers = d.get("debounce", 1.0), d.get("max_workers", 4)
+        if isinstance(debounce, bool) or not isinstance(debounce, (int, float)) \
+                or isinstance(workers, bool) or not isinstance(workers, int):
+            raise ValueError                     # not true, "1" or 2.9 (silently 2)
+        debounce = float(debounce)
         filters = d.get("udev_filters", ["usb/usb_device"])
         if debounce < 0 or workers < 1:
             raise ValueError
@@ -541,8 +547,8 @@ def parse(data: dict, origins: dict | None = None, locate=None) -> Config:
             problems.append(f"{where}: 'enabled' must be true or false")
             continue
         on = a.get("on")
-        on = (on,) if isinstance(on, str) else tuple(on or ())
-        bad = [k for k in on if k not in VALID_KINDS]
+        on = (on,) if isinstance(on, str) else tuple(on) if isinstance(on, list) else ()
+        bad = [k for k in on if not isinstance(k, str) or k not in VALID_KINDS]
         if not on or bad:
             problems.append(f"{where}: 'on' must list kinds from {sorted(VALID_KINDS)}"
                             + (f" (bad: {bad})" if bad else ""))
@@ -1065,6 +1071,8 @@ def _read_toml(path: Path) -> dict:
             return tomllib.load(f)
     except tomllib.TOMLDecodeError as e:
         raise _file_error(path, f"{path}: {e}") from e
+    except UnicodeDecodeError as e:
+        raise _file_error(path, f"{path}: not UTF-8 text (byte {e.start})") from e
 
 
 def read_files(main: Path):
