@@ -21,6 +21,10 @@ the suite (`tests/__init__.py`):
   its pause flag or its control socket;
 - a fake `DISPLAY`, and no `DBUS_SESSION_BUS_ADDRESS`, so nothing reaches the
   real desktop or sends a notification.
+- a memory cap of 4 GiB of address space (the suite needs about 150 MB), for
+  the suite and everything it starts, so a runaway test fails with
+  `MemoryError` instead of stalling the machine; `UDEVMON_TESTS_MEMORY_MB`
+  changes it (0 for none).
 
 A new test that needs a daemon, a session bus or the desktop must fake it the
 same way; `tests/test_notify.py` (the session bus) and
