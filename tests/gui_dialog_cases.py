@@ -344,6 +344,41 @@ run = ["notify-send", "a b", "{fs_label}"]
                 if state == "incompatible":
                     self.assertIn("cannot talk to: restart it", text)
 
+    def test_unusual_values_and_the_event_order_read_back_as_they_were(self):
+        # review 2026-12: the spin buttons clamped order to 0..1000 and rounded the
+        # timeout, and the events came back in the GUI's own order
+        import dataclasses
+        from udevmon.gui import model
+        from udevmon.gui.editor import ActionEditor
+        old = dataclasses.replace(model.ActionDraft.from_action(self.cfg.actions[0]),
+                                  order=-5, timeout=2.5, retry_delay=0.25,
+                                  on=["unmounted", "mounted"])
+        editor = ActionEditor(self.win, old, old)
+        self.assertEqual(editor.draft(), old)
+        self.assertEqual(editor.draft().update_steps(old), [])
+        for value in (5000, 20000):
+            editor.destroy()
+            big = dataclasses.replace(old, order=value)
+            editor = ActionEditor(self.win, big, big)
+            self.assertEqual(editor.draft().order, value)
+        editor.destroy()
+
+    def test_the_autostart_choice_survives_a_redraw(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from udevmon.gui import servicepage, system
+        self.win.link = SimpleNamespace(state=SimpleNamespace(state="stopped", status={}))
+        self.win.config_option = None
+        unit = system.ServiceState(False, False, False)        # not installed yet
+        with mock.patch.object(system, "service_state", return_value=unit), \
+                mock.patch.object(system, "checks", return_value=[]):
+            page = servicepage.ServicePage(self.win)
+            page.update(self.win)
+            self.assertTrue(page.at_login.get_active())
+            page.at_login.set_active(False)
+            page.update(self.win)                   # an event or the status poll
+            self.assertFalse(page.at_login.get_active())
+
 
 if __name__ == "__main__":
     unittest.main()

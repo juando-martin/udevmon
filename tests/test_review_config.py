@@ -47,7 +47,10 @@ class MalformedTests(Base):
                            ("[daemon]\nmax_workers = 2.9\n", "invalid"),
                            ("[daemon]\nmax_workers = true\n", "invalid"),
                            ("[daemon]\ndebounce = true\n", "invalid"),
-                           ('[daemon]\ndebounce = "1"\n', "invalid")):
+                           ('[daemon]\ndebounce = "1"\n', "invalid"),
+                           (action + 'on = "mounted"\ntimeout = true\n', "invalid timeout"),
+                           (action + 'on = "mounted"\ntimeout = "5"\n', "invalid timeout"),
+                           (action + 'on = "mounted"\ntimeout = inf\n', "invalid timeout")):
             with self.subTest(text=text):
                 self.assertIn(says, self.problems(text))
 

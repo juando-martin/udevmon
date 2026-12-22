@@ -131,3 +131,44 @@ class ReloadTests(unittest.TestCase):
         self.assertTrue(result["restart_needed"])
         self.assertIn("max_workers changed; restart the daemon to apply it",
                       [r.getMessage() for r in logs.records])
+
+
+class UdevStartTests(unittest.TestCase):
+    """The monitor starts before the snapshot (a device plugged in meanwhile was missed);
+    an ``add`` queued meanwhile for a device the snapshot saw is not a second connect."""
+
+    def start(self, snapshot, queued):
+        from udevmon.sources import udev as U
+        src, order = U.UdevSource(), []
+        mon = mock.Mock()
+        mon.start.side_effect = lambda: order.append("monitor")
+        mon.poll.side_effect = [*queued, None]
+
+        def snap():
+            order.append("snapshot")
+            return [Endpoint("udev", k, {"syspath": k, "instance": "i"}) for k in snapshot]
+        pyudev = mock.Mock()
+        pyudev.Monitor.from_netlink.return_value = mon
+        glib = mock.Mock()
+        emitted = []
+        with mock.patch.object(src, "_context", return_value=(pyudev, None)), \
+                mock.patch.object(src, "snapshot", snap), \
+                mock.patch.dict("sys.modules", {"gi.repository": mock.Mock(GLib=glib)}), \
+                self.assertLogs("udevmon", "INFO"):
+            src.start(emitted.append)
+            src._readable(None, None)
+        return src, order, emitted
+
+    def dev(self, action, key):
+        return mock.Mock(action=action, properties={"DEVPATH": key}, sys_path=key)
+
+    def test_the_monitor_starts_first_and_a_queued_add_is_not_repeated(self):
+        from udevmon.sources import udev as U
+        with mock.patch.object(U, "_device_props", lambda d: {"syspath": d.sys_path}):
+            src, order, emitted = self.start(["/a"], [self.dev("add", "/a"),
+                                                      self.dev("add", "/b")])
+            self.assertEqual(order, ["monitor", "snapshot"])
+            self.assertEqual([e.endpoint.key for e in emitted], ["/b"])
+            # after that, a remove and a new add of /a are events as usual
+            self.assertEqual(src.handle("remove", {"syspath": "/a"}).kind, "disconnected")
+            self.assertEqual(src.handle("add", {"syspath": "/a"}).kind, "connected")

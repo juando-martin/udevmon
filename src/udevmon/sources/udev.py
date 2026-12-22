@@ -92,6 +92,7 @@ class UdevSource:
         self._monitor = None
         self._watch_id = None
         self._counter = itertools.count(1)
+        self._primed: set[str] = set()       # seen by the start's snapshot, not since
 
     def _with_instance(self, props: dict[str, str]) -> dict[str, str]:
         return {**props, "instance": instance_id(props, self._counter)}
@@ -104,6 +105,10 @@ class UdevSource:
         so a ``disconnected`` carries the properties seen at connect.
         """
         key = props["syspath"]
+        primed = key in self._primed
+        self._primed.discard(key)
+        if action == "add" and primed and key in self._cache:
+            return None          # queued while the snapshot was taken: already known
         if action == "add":
             endpoint = Endpoint(self.name, key, self._with_instance(props))
             self._cache[key] = endpoint
@@ -143,13 +148,14 @@ class UdevSource:
         from gi.repository import GLib
         pyudev, ctx = self._context()
         self._emit = emit
-        for d in self.snapshot():            # prime cache silently
-            self._cache[d.key] = d
         mon = pyudev.Monitor.from_netlink(ctx)
         for sub, devtype in self.filters:
             mon.filter_by(sub, devtype)
-        mon.start()
+        mon.start()          # before the snapshot: nothing plugged in between is missed
         self._monitor = mon
+        for d in self.snapshot():            # prime cache silently
+            self._cache[d.key] = d
+            self._primed.add(d.key)
         self._watch_id = GLib.io_add_watch(mon.fileno(), GLib.PRIORITY_DEFAULT,
                                            GLib.IO_IN, self._readable)
         log.info("udev source watching %s", ", ".join(

@@ -225,7 +225,8 @@ class OverviewPage(Gtk.Box):
         names = ", ".join(describe(e) for e in new[-3:])
         more = _(" and {n} more").format(n=len(new) - 3) if len(new) > 3 else ""
         self.hardware.pack_start(label(_("Plugged in and not named yet: {names}{more}. "
-                                         "Nothing runs for them until you name them.")
+                                         "Only a tag's action that allows unnamed things "
+                                         "runs for them until you name them.")
                                        .format(names=names, more=more), "udevmon-dim"),
                                  False, False, 0)
         button = Gtk.Button(label=_("Name it\u2026"), halign=Gtk.Align.START)

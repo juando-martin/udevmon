@@ -279,10 +279,13 @@ class DaemonLink:
             self._connect()
             return
         try:
-            status = control.call("status", path=self.path)
-            present = control.call("present", {"system": False}, path=self.path)
+            with control.Connection(self.path, 10.0) as conn:
+                status = conn.call("status")
+                if not same_file(status.get("config", ""), self.main):
+                    raise control.Refused("other-config", "another configuration")
+                present = conn.call("present", {"system": False})
         except (control.NotRunning, control.ProtocolError, control.Refused, OSError):
-            self._connect()
+            self._connect()          # (it tells another daemon, or none, from this one)
             return
         self._set(state="paused" if status.get("paused") else "running", status=status,
                   present=list(present.get("things", [])))
@@ -313,4 +316,12 @@ class DaemonLink:
         params = {"device": device}
         if event:
             params["event"] = event
-        return control.call("trigger", params, path=self.path)
+        # on one connection, after checking that this daemon runs the window's config:
+        # the one answering now may not be the one the window connected to
+        with control.Connection(self.path, 10.0) as conn:
+            its = conn.call("status").get("config", "")
+            if not same_file(its, self.main):
+                raise control.Refused("other-config", _(
+                    "The running udevmon uses another configuration ({config}); it "
+                    "would not run this one's actions.").format(config=its))
+            return conn.call("trigger", params)

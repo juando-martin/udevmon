@@ -594,13 +594,12 @@ def parse(data: dict, origins: dict | None = None, locate=None) -> Config:
             if missing:
                 problems.append(f"{where}: placeholder(s) {sorted(missing)} not available "
                                 f"for event {kind!r}")
-        try:
-            timeout = float(a.get("timeout", 60))
-            if timeout <= 0:
-                raise ValueError
-        except (TypeError, ValueError):
+        timeout = a.get("timeout", 60)
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) \
+                or not 0 < timeout < float("inf"):           # not true, "5", 0 or inf
             problems.append(f"{where}: invalid timeout")
             continue
+        timeout = float(timeout)
         cfg.actions.append(Action(name, devices, tags, on, tuple(run), timeout, allow, enabled,
                                   tag_mode, detach, lock, retries, float(retry_delay), order,
                                   notify, float(retry_backoff), env=dict(env), cwd=cwd))

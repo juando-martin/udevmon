@@ -40,7 +40,12 @@ def _flow(children) -> Gtk.FlowBox:
 
 
 def _spin(value, low, high, step, digits=0) -> Gtk.SpinButton:
-    spin = Gtk.SpinButton.new_with_range(low, high, step)
+    """A spin button that holds ``value`` as it is: the range widens to take it in, and
+    it shows as many decimals as it has (up to 3), so saving unchanged changes nothing."""
+    if digits:
+        while digits < 3 and round(value, digits) != value:
+            digits += 1
+    spin = Gtk.SpinButton.new_with_range(min(low, value), max(high, value), step)
     spin.set_digits(digits)
     spin.set_value(value)
     return spin
@@ -137,6 +142,7 @@ class ActionEditor(Gtk.Dialog):
         # when
         self.event_checks = {k: Gtk.CheckButton(label=_(model.EVENT_WORDS[k]),
                                                 active=k in d.on) for k in EVENTS}
+        self.first_on = tuple(d.on)       # the order written: kept, new ones after it
         for k, c in self.event_checks.items():
             c.set_tooltip_text(k)
         put(_("When it is"), _flow(self.event_checks.values()))
@@ -190,11 +196,11 @@ class ActionEditor(Gtk.Dialog):
 
         # advanced
         adv = Gtk.Grid(column_spacing=10, row_spacing=8, margin_top=8)
-        self.timeout = _spin(d.timeout, 1, 86400, 1, 0)
+        self.timeout = _spin(d.timeout, 1, 86400, 1, 1)
         self.retries = _spin(d.retries, 0, 100, 1)
-        self.retry_delay = _spin(d.retry_delay, 0, 3600, 0.5, 1)
+        self.retry_delay = _spin(d.retry_delay, 0.1, 3600, 0.5, 1)
         self.retry_backoff = _spin(d.retry_backoff, 1, 10, 0.5, 1)
-        self.order = _spin(d.order, 0, 1000, 1)
+        self.order = _spin(d.order, -10000, 10000, 1)
         self.detach = Gtk.CheckButton(label=_("Start it and don't wait (detach)"),
                                       active=d.detach)
         self.notify = Gtk.CheckButton(label=_("Notify me when it fails"),
@@ -281,7 +287,8 @@ class ActionEditor(Gtk.Dialog):
                                        if c.get_active()],
             tags=tags if by_tag else [],
             tag_mode=self.tag_mode.get_active_id() or "any",
-            on=[k for k in EVENTS if self.event_checks[k].get_active()],
+            on=[k for k in dict.fromkeys((*self.first_on, *EVENTS))
+                if k in self.event_checks and self.event_checks[k].get_active()],
             run=run,
             timeout=self.timeout.get_value(),
             allow_unnamed=(self.unnamed.get_active() or

@@ -41,6 +41,16 @@ their pinned version.
   that is not UTF-8, are reported as problems instead of a traceback;
   `max_workers` must be a whole number (2.9 was taken as 2) and `debounce` a
   number (not `true`).
+- **The daemon's startup** no longer misses a device plugged in while it
+  reads which are present: it starts listening first.
+- **The GUI's action editor** keeps `order` below 0 or above 1000, a timeout
+  with decimals and the events in the order written, instead of changing them
+  on save. **Test now** and the screen's refresh check that the udevmon
+  answering runs the window's configuration. The service screen's **Start
+  automatically** box keeps its choice until Start, and the Overview no longer
+  says nothing runs for unnamed things (a tag's action may allow them). The
+  font settings are written through a temporary file with a unique name.
+- **`timeout`** must be a number (`true` and `"5"` were taken as 1 and 5).
 - **`trigger --json`** prints every documented field on every outcome, failures
   included (`event`, `device`, `things` and `statuses` were missing), and a
   malformed answer from the daemon gives exit status 7, not a traceback.

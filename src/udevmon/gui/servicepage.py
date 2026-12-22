@@ -32,6 +32,7 @@ class ServicePage(Gtk.Box):
         self._unit = None           # the unit's state as last asked (systemctl)
         self._seen = None           # the daemon's state then
         self._asked = 0.0           # when (time.monotonic)
+        self._want_at_login = True  # the box's state before the service is installed
 
     def refresh_unit(self) -> None:
         """Ask ``systemctl`` about the unit again at the next draw (the screen is shown,
@@ -111,10 +112,13 @@ class ServicePage(Gtk.Box):
             row.pack_end(restart, False, False, 0)
 
         self.at_login = Gtk.CheckButton(label=_("Start automatically when I log in"))
-        self.at_login.set_active(state.enabled or not state.installed)
+        self.at_login.set_active(state.enabled if state.installed else self._want_at_login)
         if state.installed:
             self.at_login.connect("toggled", lambda b: self._run(system.set_at_login,
                                                                  b.get_active()))
+        else:                       # only remembered (a redraw must not undo it) until Start
+            self.at_login.connect("toggled", lambda b: setattr(
+                self, "_want_at_login", b.get_active()))
         menu = Gtk.CheckButton(label=_("Show udevmon in the applications menu"))
         menu.set_active(launcher.desktop_path().exists())
         menu.connect("toggled", self._launcher)
