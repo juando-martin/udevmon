@@ -1,6 +1,6 @@
 .\" Manual page for the udevmon configuration file. Keep it in step with
 .\" src/udevmon/config.py: tests/test_manpages.py fails when a key is missing.
-.TH UDEVMON.TOML 5 "2026-12-11" "udevmon" "File Formats"
+.TH UDEVMON.TOML 5 "2026-12-23" "udevmon" "File Formats"
 .SH NAME
 udevmon.toml \- configuration file of udevmon
 .SH DESCRIPTION
@@ -159,6 +159,7 @@ waiting for its
 .B lock
 or for its next attempt does not count.
 A detached command counts only while it is being started.
+Changing it needs a daemon restart, not a reload.
 .TP
 .B udev_filters
 List of udev filters, default

@@ -18,6 +18,8 @@ their pinned version.
 
 ## [Unreleased]
 
+## [0.11.3] - 2026-12-23
+
 ### Fixed
 
 - **The GUI's shell commands:** a placeholder after a here-document whose end

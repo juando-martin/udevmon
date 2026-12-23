@@ -1033,7 +1033,7 @@ formatting, and save the previous version as `config.toml.bak`.
 ```toml
 [daemon]                       # every setting here is optional
 debounce = 1.0                 # ignore repeats within N seconds
-max_workers = 4                # max commands running at the same time
+max_workers = 4                # commands at once (restart to change)
 udev_filters = ["usb/usb_device"]
 script_dir = ["~/.local/udev/scripts"]   # where bare command names live
 
