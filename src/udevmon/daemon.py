@@ -177,6 +177,7 @@ class Daemon:
         self.config_path = config_path
         self.dry_run = dry_run
         self.sources = []
+        self.started_with = None                # the settings run() started with
         self._subscribers: set = set()          # control.Subscription, for every event
         self._subscribers_mutex = threading.Lock()
         self.last_results: dict = {}            # action name -> its last actions.Result
@@ -486,14 +487,18 @@ class Daemon:
 
     def apply_reload(self) -> dict:
         """Read the configuration again and use it; raises ``ConfigError`` (keeping the old
-        one) when it is invalid. A change of ``udev_filters`` needs a restart.
+        one) when it is invalid. ``udev_filters`` or ``max_workers`` other than the daemon
+        started with need a restart (said on every reload until then).
 
         Returns ``devices`` and ``actions`` (counts), ``warnings`` (with the command
         problems) and ``restart_needed``.
         """
         new = cfgmod.load(self.config_path)
+        # against what runs (set at start), not the config last read: a second reload
+        # must still say so
+        started = self.started_with or self.cfg.settings
         changed = [k for k in ("udev_filters", "max_workers")
-                   if getattr(new.settings, k) != getattr(self.cfg.settings, k)]
+                   if getattr(new.settings, k) != getattr(started, k)]
         restart = bool(changed)
         for k in changed:
             log.warning("%s changed; restart the daemon to apply it", k)
@@ -527,6 +532,7 @@ class Daemon:
         for n in cfgmod.command_notes(self.cfg):
             log.info(n)
         state.wipe()                             # folders left by a crash or an earlier run
+        self.started_with = self.cfg.settings         # what a reload cannot change
         self.runner = ActionRunner(self.cfg.settings.max_workers, self.dry_run,
                                    on_result=self.record_result)
         self.engine = Engine(self.cfg, self.runner, on_handled=self._handled)

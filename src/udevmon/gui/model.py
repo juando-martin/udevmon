@@ -219,6 +219,9 @@ _NO_VALUE = {
                         "where the shell would not use its value"),
     "escaped": _("{{{name}}} follows a backslash, which would change what the shell "
                  "makes of its value; remove the backslash"),
+    "heredoc-code": _("{{{name}}} comes after $(...) or backquotes in a here-document, "
+                      "where the GUI cannot tell how the shell would use its value; "
+                      "put the command in a script"),
     "unknown-heredoc": _("{{{name}}} comes after a here-document whose end word is not a "
                          "plain word (letters, digits, _), so where its text ends cannot "
                          "be told; use a plain end word"),
@@ -241,6 +244,7 @@ def _value_forms(text: str) -> list[str]:
     pending: list[tuple[str, bool, bool]] = []  # here-documents announced on this line
     body = None                             # (end word, quoted, strip tabs) while inside one
     unknown = False                         # after a here-document it cannot read
+    body_escaped = body_code = False        # in a here-document: after \, after $( or `
     at_line_start = True
     i = 0
     while i < len(text):
@@ -253,9 +257,24 @@ def _value_forms(text: str) -> list[str]:
                 if (line.lstrip("\t") if body[2] else line) == body[0]:
                     forms.extend(["bare"] * (end - i))
                     i, body = end, (pending.pop(0) if pending else None)
+                    body_escaped = body_code = False
                     at_line_start = False
                     continue
-            forms.append("quoted-heredoc" if body[1] else "bare")
+            if body[1]:
+                forms.append("quoted-heredoc")
+            elif body_escaped:
+                forms.append("escaped")
+            elif body_code:
+                forms.append("heredoc-code")
+            else:
+                forms.append("bare")
+            if not body[1]:                 # the shell reads \, $( and ` in such a body
+                if body_escaped:
+                    body_escaped = False
+                elif ch == "\\":
+                    body_escaped = True
+                elif ch == "`" or (ch == "$" and text.startswith("(", i + 1)):
+                    body_code = True        # to the end of this here-document: no guess
             at_line_start = ch == "\n"
             i += 1
             continue
@@ -400,10 +419,19 @@ def shell_text(run) -> str | None:
         if not found or found.group(1) in names:
             return None
         names.append(found.group(1))
-    text = run[2]
-    for n, name in enumerate(names, 1):
-        text = re.sub(rf'"\$\{{{n}\}}"|\$\{{{n}\}}|\${n}(?![0-9])',
-                      lambda _m, name=name: f"{{{name}}}", text)
+    text, numbers = run[2], "|".join(str(n) for n in range(len(names), 0, -1))
+    forms = _value_forms(text)
+    # only where shell_run writes a value: "${N}" where a value is quoted, ${N} (or $N
+    # before a "}") where it is bare; a $1 of the user's own (in single quotes, after a
+    # backslash...) stays
+    pattern = re.compile(rf'"\$\{{({numbers})\}}"|\$\{{({numbers})\}}|\$({numbers})(?=\}})')
+
+    def back(m):
+        quoted = m.group(1) is not None
+        if forms[m.start()] != ("quoted" if quoted else "bare"):
+            return m.group(0)
+        return f"{{{names[int(m.group(1) or m.group(2) or m.group(3)) - 1]}}}"
+    text = pattern.sub(back, text)
     try:
         return text if shell_run(text) == run else None
     except ShellError:

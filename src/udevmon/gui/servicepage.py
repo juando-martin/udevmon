@@ -144,7 +144,7 @@ class ServicePage(Gtk.Box):
         self._busy = True
         try:
             fn(*args)
-        except OSError as e:
+        except (OSError, ValueError) as e:      # ValueError: a path a unit cannot hold
             self.window.error(_("That did not work"), str(e))
         finally:
             self._busy = False
@@ -158,5 +158,6 @@ class ServicePage(Gtk.Box):
                 launcher.install(self.window.config_option)
             else:
                 launcher.uninstall()
-        except OSError as e:
+        except (OSError, ValueError) as e:      # ValueError: a path it cannot hold
             self.window.error(_("The menu entry could not be changed"), str(e))
+            self.window.update()                # the box shows what is really there

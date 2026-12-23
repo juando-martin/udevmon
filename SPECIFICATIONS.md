@@ -675,7 +675,8 @@ first two, None when it is missing.
   `[PAUSED]` when paused.
 - `SIGHUP`, or `reload` on the control socket (§8.9): re-read config; on error
   keep the old config and log (`reload` also answers with the errors). Changes to
-  `udev_filters` or `max_workers` need a restart (logged; `restart_needed`). Warnings (§6.2) are logged again.
+  `udev_filters` or `max_workers` other than the daemon started with need a
+  restart (logged, and `restart_needed`, on every reload until then). Warnings (§6.2) are logged again.
 - The editing CLI commands, and `scan` after saving a device, ask the running
   daemon to reload (`daemon.reload_running`: the `reload` method, or `SIGHUP`
   when the socket does not answer) when its recorded config is the same file as
@@ -1638,7 +1639,9 @@ mocked up outside the repository; this section is the behaviour.
    (`x[$(cmd)]`). It refuses what it cannot read with certainty rather
    than guess: anything after a here-document whose end word is not a
    plain word (`EOF`, `'EOF'`, `"EOF"`; not `EOF-X` or `\EOF`), a
-   placeholder right after a backslash, and a command that also uses the
+   placeholder right after a backslash (in a here-document too), one in a
+   here-document after a `$(` or a backquote in it (the shell runs that
+   code; to the end of the here-document), and a command that also uses the
    shell's own arguments (`$1`, `$@`, `$#`, outside single quotes), which
    the values take. A placeholder followed by `}` is written `$N`, so its
    brace cannot merge with that one into an escaped `}}`. What the command itself does with a value (`eval`,

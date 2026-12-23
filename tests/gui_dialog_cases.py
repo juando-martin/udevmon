@@ -379,6 +379,28 @@ run = ["notify-send", "a b", "{fs_label}"]
             page.update(self.win)                   # an event or the status poll
             self.assertFalse(page.at_login.get_active())
 
+    def test_an_installer_refusal_is_an_error_dialog(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from udevmon.gui import launcher, servicepage, system
+        self.win.link = SimpleNamespace(state=SimpleNamespace(state="stopped", status={}),
+                                        refresh=lambda: None)
+        self.win.config_option = None
+        errors = []
+        self.win.error = lambda title, text: errors.append(text)
+        self.win.update = lambda: None
+        unit = system.ServiceState(False, False, False)
+        refuse = mock.Mock(side_effect=ValueError("systemd refuses that path"))
+        with mock.patch.object(system, "service_state", return_value=unit), \
+                mock.patch.object(system, "checks", return_value=[]), \
+                mock.patch.object(launcher, "install", refuse):
+            page = servicepage.ServicePage(self.win)
+            page.update(self.win)
+            page._run(refuse)
+            button = mock.Mock(get_active=lambda: True)
+            page._launcher(button)
+        self.assertEqual(errors, ["systemd refuses that path"] * 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -37,18 +37,20 @@ os.environ.pop("WAYLAND_DISPLAY", None)
 # runtime folder above has no `bus` socket either; tests/test_notify.py fakes the sending.
 os.environ.pop("DBUS_SESSION_BUS_ADDRESS", None)
 
-# A memory cap (address space, inherited by every process the tests start), so that a
-# runaway test fails with MemoryError instead of stalling the machine: one looping on a
-# mock once filled the memory. The suite peaks at about 150 MB. UDEVMON_TESTS_MEMORY_MB
-# changes it (0: no cap); a lower limit set from outside is kept.
+# A memory cap (inherited by every process the tests start), so that a runaway test
+# fails with MemoryError instead of stalling the machine: one looping on a mock once
+# filled the memory. The suite peaks at about 150 MB. It limits the data segment
+# (memory written to), not the address space, which every thread's malloc arena
+# reserves in 64 MB pieces: 4 GiB of that is reached at about 60 threads, using little.
+# UDEVMON_TESTS_MEMORY_MB changes it (0: no cap); a lower limit set from outside is kept.
 try:
     import resource
 except ImportError:                       # not on Linux: no cap
     resource = None
 if resource is not None:
     _cap = int(os.environ.get("UDEVMON_TESTS_MEMORY_MB", "4096")) * 1024 * 1024
-    _soft, _hard = resource.getrlimit(resource.RLIMIT_AS)
+    _soft, _hard = resource.getrlimit(resource.RLIMIT_DATA)
     if _cap and (_soft == resource.RLIM_INFINITY or _cap < _soft):
         if _hard != resource.RLIM_INFINITY:
             _cap = min(_cap, _hard)
-        resource.setrlimit(resource.RLIMIT_AS, (_cap, _hard))
+        resource.setrlimit(resource.RLIMIT_DATA, (_cap, _hard))

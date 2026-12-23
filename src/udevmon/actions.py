@@ -16,6 +16,7 @@ import os
 import signal
 import subprocess
 import collections
+import contextlib
 import itertools
 import threading
 import time
@@ -157,7 +158,8 @@ def run_action(action: Action, event: Event, device: str | None, tag: str | None
         # the command itself, so wait for the group, not only for its leader
         while _group_alive(proc) and time.monotonic() < deadline:
             time.sleep(0.05)
-        _kill_group(proc, signal.SIGKILL)
+        if proc.poll() is None or _group_alive(proc):     # (a gone group's id may be reused
+            _kill_group(proc, signal.SIGKILL)             # once the leader is reaped)
         proc.wait()
         reader.join(timeout=1)
         outcome["output"] = tuple(tail)
@@ -222,6 +224,12 @@ def _kill_group(proc, sig=signal.SIGTERM):
         os.killpg(proc.pid, sig)
     except ProcessLookupError:
         pass
+    except PermissionError:      # only processes we may not signal are left (sudo's)
+        log.warning("could not signal all of process group %d: some of it belongs to "
+                    "another user", proc.pid)
+        if proc.poll() is None:  # the command itself is ours: signal it alone
+            with contextlib.suppress(ProcessLookupError):
+                proc.send_signal(sig)
 
 
 class FifoLock:

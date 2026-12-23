@@ -21,7 +21,8 @@ the suite (`tests/__init__.py`):
   its pause flag or its control socket;
 - a fake `DISPLAY`, and no `DBUS_SESSION_BUS_ADDRESS`, so nothing reaches the
   real desktop or sends a notification.
-- a memory cap of 4 GiB of address space (the suite needs about 150 MB), for
+- a memory cap of 4 GiB of data (`RLIMIT_DATA`: memory written to, so threads'
+  reserved address space does not count; the suite needs about 150 MB), for
   the suite and everything it starts, so a runaway test fails with
   `MemoryError` instead of stalling the machine; `UDEVMON_TESTS_MEMORY_MB`
   changes it (0 for none).

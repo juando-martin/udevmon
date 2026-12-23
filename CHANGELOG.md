@@ -24,11 +24,14 @@ their pinned version.
   word was not a plain word (`<<EOF-X`) was not refused inside `$((...))`, so
   where `sh` is bash a drive label could run code. The editor now refuses
   what it cannot read with certainty (such here-documents, a placeholder after
-  a backslash, a command that also uses `$1`, `$@` or `$#`), and a placeholder
-  followed by `}` no longer loses that brace when the command runs.
+  a backslash, one in a here-document after `$(` or a backquote, where a
+  label was split and globbed, a command that also uses `$1`, `$@` or `$#`),
+  and a placeholder followed by `}` no longer loses that brace when the
+  command runs.
 - **A timed-out action's child processes** that ignore SIGTERM are now killed
   with the rest of its group after 5 seconds, as documented; only the command
-  itself used to get SIGKILL.
+  itself used to get SIGKILL. A group that holds another user's processes
+  (a `sudo` child) is signalled as far as allowed, without an error.
 - **Pausing stops queued work too:** an action waiting for a free slot, or for
   its next retry, no longer starts once automation is paused; nor once the
   daemon is stopping.
@@ -36,7 +39,8 @@ their pinned version.
   held in memory whole; a hardware-chosen `cwd` is quoted in the log, so a
   newline in a label cannot forge a log line.
 - **`reload` says when `max_workers` changed**, which (like `udev_filters`)
-  needs a restart.
+  needs a restart, and says so on every reload until the restart, not only
+  the first.
 - **Malformed configuration files** such as `daemon = 1`, `on = 1`, or a file
   that is not UTF-8, are reported as problems instead of a traceback;
   `max_workers` must be a whole number (2.9 was taken as 2) and `debounce` a

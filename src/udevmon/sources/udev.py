@@ -108,7 +108,14 @@ class UdevSource:
         primed = key in self._primed
         self._primed.discard(key)
         if action == "add" and primed and key in self._cache:
-            return None          # queued while the snapshot was taken: already known
+            # queued while the snapshot was taken: already known, but the snapshot may
+            # have read it before udev's rules had run; keep the event's properties
+            # (and the instance it was given)
+            cached = self._cache[key]
+            props = {**props, "instance": cached.props.get("instance", "")} \
+                if "instance" in cached.props else self._with_instance(props)
+            self._cache[key] = Endpoint(self.name, key, props)
+            return None
         if action == "add":
             endpoint = Endpoint(self.name, key, self._with_instance(props))
             self._cache[key] = endpoint
