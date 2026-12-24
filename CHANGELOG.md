@@ -18,6 +18,8 @@ their pinned version.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-24
+
 ### Added
 
 - **What is plugged in where:** `udevmon present --tree` shows each USB device
