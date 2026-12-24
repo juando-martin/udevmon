@@ -837,7 +837,7 @@ event may find the folder gone; a `lock` (§7.3) orders them.
 udevmon run [--dry-run] [-v]            run the daemon
 udevmon scan [--no-prompt] [--present] [--all-props]
                                         scan mode (below)
-udevmon present [--all] [--all-props] [--json]
+udevmon present [--all] [--all-props] [--json] [--tree]
                                         list what is present now, with
                                         strength, device name and tags
 udevmon devices list|show [--json]      (bare `devices` = `devices list`)
@@ -931,6 +931,13 @@ The editing commands (every `devices`, `tags` and `actions` sub-command but
 - `present --json` prints a JSON list, one object per thing: `kind` (`usb` or
   `filesystem`), `description`, `props` (all, `udev_*` included), `devices` and
   `tags` (as resolved, §5.5) and `suggested_match` (the keys of §5.2).
+- `present --tree` prints what is plugged in where, one line each (the summary
+  line's description, strength and status), drawn with box lines
+  (`topology.build`): a USB device under the hub its port path is on (`2-1.3` on
+  `2-1`, on the root hub `usb2`, titled `USB bus 2: ...`), a filesystem under
+  the USB device it is on (its sysfs ancestor), and the filesystems on no listed
+  USB device under `Other drives` at the end. Siblings go in port order. With
+  `--all-props` each line is followed by every property; `--json` wins over it.
 - `actions add` appends the new `[[actions]]` table at the end of the file (or
   of the `--file` drop-in); `order` (§7, step 3), not the position, is the way
   to run it before others.
@@ -1585,7 +1592,16 @@ mocked up outside the repository; this section is the behaviour.
    new unnamed hardware with "Name it", and the counts of `check`'s errors,
    warnings and notes.
 2. **Plugged in now.** What is plugged in, live, from the GUI's own watch
-   (14.4), daemon or not; system disks and USB hubs hidden unless asked. Selecting an unnamed thing opens "Name it": name,
+   (14.4), daemon or not, as a tree of what is plugged in where (the one of
+   `present --tree`), one terse line each: an icon, what it is, and its name
+   or "not named". System disks and USB hubs are hidden unless asked; a hidden
+   hub that something shown is plugged into stays, greyed. A pane beside it
+   gives the details of the thing selected: vendor, model, IDs, serial
+   number, USB port and device file (a filesystem's label, type, UUIDs,
+   mountpoint and drive), each with a copy button; how strongly it could be
+   recognised; its names, tags and what would run for it; and every property
+   in an expander. The selection and the branches closed survive the live
+   updates. The pane's **Name it…** (for an unnamed thing) opens "Name it": name,
    description, tags, and "Recognise it by" with the choices of §5.3 and
    §5.3.1 labelled strong, medium or weak; weak needs a confirmation. The
    USB device and its filesystems are offered together, since each needs

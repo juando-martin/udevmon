@@ -320,6 +320,8 @@ To see every property of what you plug in, the raw `udev_*` ones included (the
 names you can use in a rule or as `{udev_NAME}` in a command), add `--all-props`;
 `udevmon present --all-props` does the same for what is plugged in now. Properties
 that change on every plug, which cannot be used in tag rules, are marked.
+`udevmon present --tree` shows what is plugged in where: each device under the
+hub it is plugged into, and each filesystem under its drive.
 
 **2. Attach an action**
 
@@ -1463,7 +1465,7 @@ order: write the two in that order, with the same `order` (or none).
 ```
 udevmon scan [--present] [--no-prompt] [--all-props]
                                         watch events and name things
-udevmon present [--all] [--all-props] [--json]
+udevmon present [--all] [--all-props] [--json] [--tree]
                                         list what is plugged in now
 udevmon devices list | show NAME | remove NAME
 udevmon devices identify MOUNTPOINT     what udevmon knows of that drive

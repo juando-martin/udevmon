@@ -189,6 +189,25 @@ def cmd_present(args):
     if args.json:
         _print_json([present_entry(cfg, d) for d in endpoints])
         return 0
+    if args.tree:
+        from . import topology
+        from .sources.udisks import usb_parent
+        parents = {e.key: usb_parent(e.props["devnode"]) for e in endpoints
+                   if e.is_filesystem and e.props.get("devnode")}
+
+        def text(node):
+            if node.endpoint is None:
+                return node.title
+            return f"{node.title}   [{level_label(node.endpoint)}]   " \
+                   f"{status_text(cfg, node.endpoint)}"
+
+        def extra(node):                # terse: the properties only with --all-props
+            if node.endpoint is None or not args.all_props:
+                return []
+            return format_all_props(node.endpoint)
+        for line in topology.lines(topology.build(endpoints, parents), text, extra):
+            print(line)
+        return 0
     for d in endpoints:
         print(f"{describe(d)}   [{level_label(d)}]   {status_text(cfg, d)}")
         if args.all_props:
@@ -1348,6 +1367,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="print a JSON list for scripts (every property, devices and tags)")
     s.add_argument("--all-props", action="store_true",
                    help="print every property, including the raw udev_* ones")
+    s.add_argument("--tree", action="store_true",
+                   help="show what is plugged in where, one line each: USB devices "
+                        "under their hubs, filesystems under their USB device")
     s.set_defaults(fn=cmd_present)
 
     dev = sub.add_parser("devices", help="manage named devices")

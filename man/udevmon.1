@@ -1,6 +1,6 @@
 .\" Manual page for the udevmon command. Keep it in step with the CLI:
 .\" tests/test_manpages.py fails when a command or option is missing here.
-.TH UDEVMON 1 "2026-12-12" "udevmon" "User Commands"
+.TH UDEVMON 1 "2026-12-24" "udevmon" "User Commands"
 .SH NAME
 udevmon \- run your own commands when USB devices and filesystems appear or go away
 .SH SYNOPSIS
@@ -358,7 +358,7 @@ ones (the names usable in a rule or as
 in a command); those that change on every plug and cannot be used in tag rules are
 marked.
 .TP
-.B udevmon present \fR[\fB\-\-all\fR] [\fB\-\-all\-props\fR] [\fB\-\-json\fR]
+.B udevmon present \fR[\fB\-\-all\fR] [\fB\-\-all\-props\fR] [\fB\-\-json\fR] [\fB\-\-tree\fR]
 List the USB devices and filesystems that are present now, with their
 properties, how strongly each could be matched (strong, medium or weak; a device with
 no serial number is marked as matching the port), whether it is named, and which tags
@@ -369,6 +369,13 @@ is given.
 .B \-\-all\-props
 prints every property of each entry instead of the summary line, as for
 .BR scan .
+.B \-\-tree
+shows what is plugged in where, one line each: USB devices under the hub they
+are plugged into, filesystems under their USB drive, and the rest under
+.BR "Other drives" ;
+with
+.B \-\-all\-props
+each line is followed by every property.
 .B \-\-json
 prints, for scripts, a JSON list with one object per entry:
 .B kind

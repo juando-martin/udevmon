@@ -87,6 +87,43 @@ def filesystems_on(rows: list[ThingRow], usb_key: str) -> list[ThingRow]:
     return [r for r in rows if r.parent == usb_key]
 
 
+@dataclass
+class Details:
+    """What the "Plugged in now" screen says about the thing selected."""
+    title: str                      #: what to call it
+    facts: list[tuple[str, str]]    #: (what, value), in words, empty values left out
+    level: str                      #: how well it can be recognised (``level_label``)
+    state: str                      #: as ThingRow.state
+    names: list[str]                #: the devices it is named as
+    tags: list[str]                 #: its tags
+    runs: list[str]                 #: what would run for it (:func:`would_run`)
+    props: list[str]                #: every property, "key = value" (``format_all_props``)
+
+
+#: The facts shown for a USB device, as (what, property) pairs.
+USB_FACTS = ((_("Vendor"), "vendor"), (_("Model"), "model"), (_("Vendor ID"), "vendor_id"),
+             (_("Product ID"), "product_id"), (_("Serial number"), "serial"),
+             (_("USB port"), "port_path"), (_("Device file"), "devnode"))
+#: The facts shown for a filesystem, as (what, property) pairs.
+FS_FACTS = ((_("Label"), "fs_label"), (_("Type"), "fs_type"), (_("UUID"), "fs_uuid"),
+            (_("Partition UUID"), "part_uuid"), (_("Device file"), "devnode"),
+            (_("Mounted at"), "mountpoint"), (_("Drive vendor"), "drive_vendor"),
+            (_("Drive model"), "drive_model"), (_("Drive serial number"), "drive_serial"))
+
+
+def details(cfg: cfgmod.Config | None, row: ThingRow, title: str | None = None) -> Details:
+    """The details of ``row``'s thing (``title``: what to call it, by default its row's)."""
+    from ..matching import level_label
+    from ..scan import format_all_props
+    e = row.endpoint
+    facts = [(what, e.props[key]) for what, key in (FS_FACTS if e.is_filesystem
+                                                     else USB_FACTS) if e.props.get(key)]
+    if not e.is_filesystem and not e.props.get("serial"):
+        facts.append((_("Serial number"), _("none (it is recognised by its USB port)")))
+    return Details(title or row.title, facts, level_label(e), row.state, list(row.names),
+                   list(row.tags), would_run(cfg, e), format_all_props(e))
+
+
 # -- naming ------------------------------------------------------------------------------
 
 

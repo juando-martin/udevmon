@@ -18,6 +18,15 @@ their pinned version.
 
 ## [Unreleased]
 
+### Added
+
+- **What is plugged in where:** `udevmon present --tree` shows each USB device
+  under the hub it is plugged into and each filesystem under its drive, one
+  line each. The GUI's **Plugged in now** screen is now that tree, terse, with
+  the details of the thing selected beside it: vendor, model, serial number,
+  USB port, a filesystem's label, type and UUID (each with a copy button), how
+  well it can be recognised, and what runs for it.
+
 ## [0.11.3] - 2026-12-23
 
 ### Fixed

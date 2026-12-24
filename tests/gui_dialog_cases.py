@@ -401,6 +401,58 @@ run = ["notify-send", "a b", "{fs_label}"]
             page._launcher(button)
         self.assertEqual(errors, ["systemd refuses that path"] * 2)
 
+    def test_the_plugged_tree_keeps_its_place_and_shows_details(self):
+        from types import SimpleNamespace
+        from udevmon.events import Endpoint
+        from udevmon.gui.plugged import PluggedPage
+
+        def usb(port, model, serial=None, hub=False):
+            props = {"port_path": port, "model": model, "vendor_id": "1234",
+                     "product_id": "5678", "syspath": f"/sys/{port}"}
+            if serial:
+                props["serial"] = serial
+            if hub:
+                props["udev_bdeviceclass"] = "09"
+            return Endpoint("udev", f"/sys/{port}", props)
+        hub, stick, other = usb("2-1", "Hub", hub=True), usb("2-1.2", "Stick", "SER1"), \
+            usb("2-3", "Mouse", "M1")
+        dock, keyboard = usb("2-4", "Dock", hub=True), usb("2-4.1", "Keyboard", "K1")
+        self.win.presence = SimpleNamespace(things=[hub, stick, dock, keyboard], parents={},
+                                            system=set(), problem="")
+        self.win.new_action = lambda *a, **k: None
+        page = PluggedPage(self.win)
+        page.update(self.win)
+        root = page.store.get_iter_first()
+        self.assertIn("Hub", page.store[root][2])
+        self.assertIn("alpha", page.store[root][2])            # hidden hub, greyed
+        page.tree.get_selection().select_iter(page.store.iter_children(root))
+        self.assertEqual(page.selected, stick.key)
+
+        def texts(widget):
+            if isinstance(widget, Gtk.Label):
+                yield widget.get_text()
+            elif isinstance(widget, Gtk.Button) and widget.get_label():
+                yield widget.get_label()
+            if isinstance(widget, Gtk.Container):
+                for child in widget.get_children():
+                    yield from texts(child)
+        shown = list(texts(page.pane))
+        self.assertIn("SER1", shown)
+        self.assertIn("Name it…", shown)
+        docked = page.store.iter_next(root)
+        page.tree.collapse_row(page.store.get_path(docked))      # the dock's branch
+        self.win.presence.things = [hub, stick, dock, keyboard, other]   # a mouse arrives
+        page.update(self.win)
+        self.assertEqual(page.selected, stick.key)               # still selected
+        self.assertIn("SER1", list(texts(page.pane)))
+        it = page.store.get_iter_first()
+        while it is not None and "Dock" not in page.store[it][2]:
+            it = page.store.iter_next(it)
+        self.assertFalse(page.tree.row_expanded(page.store.get_path(it)))   # still closed
+        self.win.presence.things = [hub, dock, keyboard, other]  # the stick is gone
+        page.update(self.win)
+        self.assertIsNone(page.selected)
+
 
 if __name__ == "__main__":
     unittest.main()

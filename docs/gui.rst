@@ -40,12 +40,17 @@ Overview
    and how many errors, warnings and notes ``udevmon check`` has.
 
 Plugged in now
-   What is connected, each USB stick or drive with the filesystems on it.
+   What is connected, as a tree of what is plugged in where: each device
+   under the hub it is plugged into, each USB stick or drive with the
+   filesystems on it. Select a thing to see its details beside the tree:
+   vendor, model, serial number, USB port and so on (a filesystem's label,
+   type and UUID), each with a button to copy it; how well it can be
+   recognised; and what runs for it. *Every property* lists all of them.
    System disks and USB hubs are hidden unless you tick *Show system
-   disks*. It works
-   whether or not the service runs.
+   disks* or *Show USB hubs*; a hub with something plugged into it stays,
+   greyed. It works whether or not the service runs.
 
-   **Name it…** asks for a name, a description and tags, and how to
+   **Name it…** (in the details of a thing that has no name) asks for a name, a description and tags, and how to
    recognise the thing:
 
    * *only this one* (by its serial number): the strongest;
