@@ -36,8 +36,8 @@ Concepts:
 - On Python 3.10 only: the `tomli` package (system package `python3-tomli`),
   which `pip` pulls in automatically when you install udevmon.
 - The `tomlkit` package, version 0.11.7 or newer, except 0.15.0. Only the
-  commands that change something already in your config (`remove`, `tag`,
-  `untag`) use it;
+  commands that change something already in your config (`remove`, `set`,
+  `rename`, `tag`, `disable` and the like) use it;
   adding new entries, `check`, `explain` and the daemon don't. `pip` pulls it
   in automatically. The system package `python3-tomlkit` is recent enough on
   Debian 13 and Ubuntu 24.04, but too old on Ubuntu 22.04 (it leaves stray
@@ -708,7 +708,7 @@ more than once for several. Names are lowercase letters, digits and `_`.
 - **A device that lacks the value** is skipped with an error (as for any missing
   placeholder), never run with an empty value. `check` warns about every device an
   action can reach that does not define a variable it uses, and rejects one that
-  no device defines at all (usually a typo).
+  no device or tag defines at all (usually a typo).
 - The values are yours, not the hardware's, so unlike a label or serial number
   they count as safe in the checks for `allow_unnamed` actions.
 - When a thing matches several devices, the first one's variables are used.
@@ -727,8 +727,11 @@ The window covers the everyday work without a terminal or the file:
 - **Overview:** whether udevmon is running, pause and resume, the last
   result of each action (click a failed one for its output), new things
   plugged in that have no name yet, and what `udevmon check` reports.
-- **Plugged in now:** what is connected, each USB stick with the
-  filesystems on it. **Name it** asks for a name and how to recognise the
+- **Plugged in now:** a tree of what is plugged in where (each device
+  under its hub, each USB stick with the filesystems on it), and beside it
+  the details of the thing you select: vendor, model, serial number, USB
+  port, a filesystem's label, type and UUID, each with a copy button, and
+  what runs for it. **Name it** asks for a name and how to recognise the
   thing (labelled "only this one", "any of this model in this port" or
   "any that looks like it", the last asking first), names its filesystems
   too if you want, says what would then run, and opens the action editor
@@ -1486,12 +1489,13 @@ udevmon tags list | show NAME | remove NAME
 udevmon tags add NAME [--match KEY=VALUE ...] [--description TEXT]
                       [--file DROPIN]
 udevmon tags set NAME [--match KEY=VALUE ... | --no-rule] [--var N=V ...]
-                      [--description TEXT]
+                      [--unset-var NAME ...] [--description TEXT]
 udevmon actions list | remove NAME
 udevmon actions add (--device NAME ... | --tag NAME ...) EVENT[,EVENT...]
                     [--name NAME] [--timeout S] [--all-tags] [--detach]
                     [--lock NAME] [--retries N] [--retry-delay S]
                     [--retry-backoff F] [--order N] [--notify-on-failure]
+                    [--env NAME=VALUE ...] [--cwd DIR]
                     [--allow-unnamed | --named-only] [--file DROPIN]
                     -- COMMAND...
 udevmon actions set NAME [--allow-unnamed | --named-only
@@ -1502,8 +1506,11 @@ udevmon actions set NAME [--allow-unnamed | --named-only
                     [--lock NAME | --no-lock] [--retries N]
                     [--retry-delay S] [--retry-backoff F] [--order N]
                     [--notify-on-failure | --no-notify-on-failure]
-                    [-- COMMAND...]
+                    [--env NAME=VALUE ...] [--unset-env NAME ...]
+                    [--cwd DIR | --no-cwd] [-- COMMAND...]
 udevmon actions disable | enable NAME...
+udevmon files own FILE NAME | disown FILE
+                                        mark a drop-in as a program's own
 udevmon explain [EVENT] [--device NAME] [--prop KEY=VALUE ...] [--all]
                 [--json]                what would run (see above)
 udevmon pause [--for DURATION]          stop every action (see above)
@@ -1518,21 +1525,23 @@ udevmon reload                          make the running daemon reload
 udevmon status [--json]                 the daemon; actions' last results
 udevmon trigger DEVICE [EVENT] [--wait] [--json]
                                         run its actions now (see above)
-udevmon service install [--now]         install the systemd user service
-udevmon service uninstall               stop and remove it
+udevmon service install [--now] [--dest DIR]
+                                        install the systemd user service
+udevmon service uninstall [--dest DIR]  stop and remove it
 udevmon gui [install | uninstall]      the graphical interface (preview)
 udevmon completion bash | zsh | fish | install | uninstall
-                    [--shell SHELL]     tab completion
+                    [--shell SHELL] [--dest FILE]
+                                        tab completion
 ```
 
 `man udevmon` describes each command and option in full.
 
 Global options, placed before the subcommand: `--config PATH`, `-v` (debug logging).
-The editing commands (`devices`, `tags`, `actions`: add, remove, tag, untag)
-also take `--no-reload`, and `--dry-run`, which shows the change as a diff and
-writes nothing. `devices list`, `devices show`, `tags list`, `tags show`,
-`actions list`, `check`, `explain`, `present`, `trigger` and `version` take
-`--json`.
+Every editing command (the `devices`, `tags`, `actions` and `files` ones that
+change something) also takes `--no-reload`, and `--dry-run`, which shows the
+change as a diff and writes nothing. `devices list`, `devices show`,
+`devices identify`, `tags list`, `tags show`, `actions list`, `check`,
+`explain`, `present`, `status`, `trigger` and `version` take `--json`.
 
 Manual device creation, without scanning:
 
@@ -1687,7 +1696,8 @@ trust the *contents* of the device without care.
   example by your desktop's automounter or `udisksctl mount`). Mounts done
   with `sudo mount` do not go through udisks2 and are not seen.
 - **`notify-send` or other graphical commands don't work from the service.**
-  udevmon finds your session's `DISPLAY` by itself (see "Commands" above), and
+  udevmon finds your session's `DISPLAY` by itself (see
+  [How commands are run](#how-commands-are-run)), and
   the log says which one it uses (`journalctl --user -u udevmon`, look for
   "graphical session for actions"). If it says "no graphical session found",
   no program of yours has a display, which happens when nobody is logged in
@@ -1696,8 +1706,6 @@ trust the *contents* of the device without care.
   by someone else. Fix it with `chmod go-w ~/.config/udevmon/config.toml`.
 - **"udevmon is already running".** Only one daemon runs per user. Stop the
   service (`systemctl --user stop udevmon`) before running it in a terminal.
-- **The command isn't found.** Services don't always see the same `PATH` as
-  your shell. Set `script_dir`, or use full paths in `run`.
 
 ## Limitations
 
@@ -1709,7 +1717,8 @@ trust the *contents* of the device without care.
   `udev_<name>` properties, but this is experimental and only the default
   USB filter has been tested.
 - Rule values are strings, lists of them, or patterns with `*` and `?` (capitals
-  ignored); there are no regular expressions. Variables belong to devices, not to tags.
+  ignored); there are no regular expressions. Variables are set on devices, and on
+  tags only as defaults for their things.
 - The graphical interface (`udevmon gui`) is a preview and covers the
   everyday work, not everything: `[daemon]` settings, device and tag
   variables, excluding a device from a tag's rule, and creating or marking

@@ -39,7 +39,7 @@ The desktop session variables (``DISPLAY``, ``WAYLAND_DISPLAY``,
 ``XAUTHORITY``, ``DBUS_SESSION_BUS_ADDRESS``) are provided even under the
 service. Under systemd, stopping the service stops everything the actions
 started; use ``systemd-run --user --scope`` for something that must outlive
-it. ``README.md`` ("How commands are run") and ``man 5 udevmon.toml`` have
+it. :doc:`configuration` ("How commands are run") and ``man 5 udevmon.toml`` have
 the full rules.
 
 Contributing configuration

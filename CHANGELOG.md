@@ -26,6 +26,20 @@ their pinned version.
   the details of the thing selected beside it: vendor, model, serial number,
   USB port, a filesystem's label, type and UUID (each with a copy button), how
   well it can be recognised, and what runs for it.
+- **Two new pages in the online manual:** "Using udevmon", a guide to the
+  command line, and "The configuration file", every table and key. Until now
+  that was only in the README and the man pages.
+
+### Fixed
+
+- `man udevmon.toml`: five examples with quotes in them (`vars`, `tag_mode`,
+  `detach`, `env` and a tag's `vars`) were cut off mid-line. The VALIDATION
+  section now lists the checks added in 0.11.3 (wrong types in `[daemon]`, a
+  file that is not UTF-8), and a variable set only on a tag counts as defined,
+  as it always did in the code.
+- README: the command reference was missing `--env`, `--cwd`, `--unset-env`,
+  `--no-cwd`, `tags set --unset-var`, `files own|disown` and the `--dest`
+  options, and it described the old **Plugged in now** screen.
 
 ## [0.11.3] - 2026-12-23
 

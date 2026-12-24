@@ -143,5 +143,5 @@ Not in the window yet
 
 ``[daemon]`` settings, variables of devices and tags, excluding a device
 from a tag's rule, and creating drop-in files still need the command line
-or the file; ``README.md`` and ``man 5 udevmon.toml`` describe them. There
+or the file; :doc:`usage` and :doc:`configuration` describe them. There
 is no tray icon, and the window is in English only for now.

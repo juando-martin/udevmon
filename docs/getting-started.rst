@@ -18,11 +18,11 @@ Where things are
 ----------------
 
 * ``~/.config/udevmon/config.toml``: the configuration, plus drop-in files
-  in ``config.d/*.toml`` (``man 5 udevmon.toml``).
+  in ``config.d/*.toml`` (:doc:`configuration`, ``man 5 udevmon.toml``).
 * ``$XDG_RUNTIME_DIR``: the daemon's lock file, control socket, pause flag
   and per-instance state folders. All of it disappears at logout or reboot.
-* ``man 1 udevmon``: every command, with exit statuses. :doc:`cli` is the
-  same command set, generated from the argument parser.
+* :doc:`usage` and ``man 1 udevmon``: every command, with exit statuses.
+  :doc:`cli` is the same command set, generated from the argument parser.
 
 Checking without side effects
 -----------------------------

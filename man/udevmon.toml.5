@@ -1,6 +1,6 @@
 .\" Manual page for the udevmon configuration file. Keep it in step with
 .\" src/udevmon/config.py: tests/test_manpages.py fails when a key is missing.
-.TH UDEVMON.TOML 5 "2026-12-23" "udevmon" "File Formats"
+.TH UDEVMON.TOML 5 "2026-12-24" "udevmon" "File Formats"
 .SH NAME
 udevmon.toml \- configuration file of udevmon
 .SH DESCRIPTION
@@ -234,7 +234,7 @@ is an error.
 .TP
 .B vars
 Optional table of variables,
-.BR "vars = { dest = \\"/srv/x\\" }" ,
+.BR "vars = { dest = \(dq/srv/x\(dq }" ,
 which actions use as
 .BR {var_dest} .
 Names are lowercase letters, digits and
@@ -381,7 +381,7 @@ A tag without a
 .B match
 is valid, and contains only the devices that carry it explicitly.
 An action on several tags runs if the thing has any of them, unless it sets
-.BR "tag_mode = \\"all\\"" .
+.BR "tag_mode = \(dqall\(dq" .
 .PP
 .nf
 [tags.storage]
@@ -449,7 +449,7 @@ and a
 are not held up, its output is logged as usual and its exit status is logged when it
 ends.
 Use it when the command is itself a long-running program, for example
-.BR "run = [\\"keepassxc\\", \\"{mountpoint}/pass.kdbx\\"]" .
+.BR "run = [\(dqkeepassxc\(dq, \(dq{mountpoint}/pass.kdbx\(dq]" .
 See
 .BR "PROGRAMS THAT KEEP RUNNING" .
 .TP
@@ -478,7 +478,7 @@ waits 1, 2, 4, 8 ... seconds with the default
 .TP
 .B env
 Optional table of environment variables for the command,
-.BR "env = { LANG = \"C\", TARGET = \"{mountpoint}/backup\" }" .
+.BR "env = { LANG = \(dqC\(dq, TARGET = \(dq{mountpoint}/backup\(dq }" .
 Values may use placeholders, like the command's words.
 Names are letters, digits and
 .B _
@@ -844,7 +844,7 @@ the first matching named device, for an action with
 .BR tag .
 .PP
 A tag can set defaults the same way,
-.BR "[tags.backup] vars = { keep = \"7\" }" ,
+.BR "[tags.backup] vars = { keep = \(dq7\(dq }" ,
 which a device's own
 .B vars
 override.
@@ -1200,6 +1200,22 @@ and exit status 1, or
 .B "invalid config"
 in the log) when:
 .IP \(bu 3
+it is not valid TOML in UTF\-8, or a part has the wrong shape (for example
+.B "daemon = 1"
+instead of a table);
+.IP \(bu 3
+a
+.B [daemon]
+setting has the wrong type:
+.B debounce
+not a number of 0 or more,
+.B max_workers
+not a whole number of 1 or more (2.9 is refused, not rounded),
+.B udev_filters
+or
+.B script_dir
+not text;
+.IP \(bu 3
 a key is unknown, a name is not made of letters, digits,
 .BR _ ,
 .B .
@@ -1231,8 +1247,9 @@ with
 .BR device ,
 lists a bad event, has an empty
 .BR run ,
-an invalid
-.BR timeout ,
+a
+.B timeout
+that is not a number above 0,
 a
 .B detach
 that is not a boolean or that comes with a
@@ -1255,7 +1272,7 @@ or
 .BR all ,
 or a placeholder that is not available for one of its events, including a
 .BI { var_NAME }
-that no device defines;
+that no device or tag defines;
 .IP \(bu 3
 a tag rule uses a key that changes from plug to plug.
 .PP
