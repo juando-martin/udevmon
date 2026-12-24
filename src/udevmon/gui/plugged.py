@@ -41,6 +41,7 @@ class PluggedPage(Gtk.Box):
         self.selected: str | None = None      # the key of the thing selected
         self.collapsed: set[str] = set()      # the keys of branches the user closed
         self._filling = False
+        self._shown = None                    # what the pane shows: (key, details, config)
         head = Gtk.Box(spacing=12)
         head.pack_start(label(_("Plugged in now"), "udevmon-big", wrap=False), False, False, 0)
         self.show_system = Gtk.CheckButton(label=_("Show system disks"))
@@ -169,8 +170,15 @@ class PluggedPage(Gtk.Box):
             it = self.store.iter_next(it)
 
     def _folded(self, _tree, it, _path, closed: bool) -> None:
-        if not self._filling:
-            (self.collapsed.add if closed else self.collapsed.discard)(self.store[it][0])
+        if self._filling:
+            return
+        (self.collapsed.add if closed else self.collapsed.discard)(self.store[it][0])
+        if not closed:          # GTK opens it alone: its branches as they were left
+            self._filling = True
+            try:
+                self._open(self.store.iter_children(it))
+            finally:
+                self._filling = False
 
     def _picked(self, selection) -> None:
         if self._filling:
@@ -181,17 +189,24 @@ class PluggedPage(Gtk.Box):
         self.pane.show_all()
 
     def _show_details(self) -> None:
-        """Fill the pane with the details of the thing selected."""
-        clear(self.pane)
+        """Fill the pane with the details of the thing selected; left as it is (an open
+        expander, a selected value) when they have not changed since it was filled."""
+        from .. import topology
         r = self.rows.get(self.selected or "")
+        d = rows.details(self.window.snapshot.config, r, topology.title(r.endpoint)) \
+            if r is not None else None
+        shown = (self.selected if r is not None else None, d,
+                 self.window.snapshot.config is not None)
+        if shown == self._shown:
+            return
+        self._shown = shown
+        clear(self.pane)
         if r is None:
             self.pane.pack_start(card(label(_("Select a thing in the list to see what it "
                                               "is: its vendor, model, serial number, "
                                               "where it is plugged in, and what runs for "
                                               "it."), "udevmon-dim")), False, False, 0)
             return
-        from .. import topology
-        d = rows.details(self.window.snapshot.config, r, topology.title(r.endpoint))
         top = [label(d.title, "udevmon-card-title")]
         grid = Gtk.Grid(column_spacing=12, row_spacing=4)
         for n, (what, value) in enumerate(d.facts):

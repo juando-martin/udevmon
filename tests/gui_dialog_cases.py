@@ -453,6 +453,61 @@ run = ["notify-send", "a b", "{fs_label}"]
         page.update(self.win)
         self.assertIsNone(page.selected)
 
+    def plugged(self, things):
+        from types import SimpleNamespace
+        from udevmon.gui.plugged import PluggedPage
+        self.win.presence = SimpleNamespace(things=things, parents={}, system=set(),
+                                            problem="")
+        self.win.new_action = lambda *a, **k: None
+        page = PluggedPage(self.win)
+        page.update(self.win)
+        return page
+
+    @staticmethod
+    def usb(port, model, hub=False):
+        from udevmon.events import Endpoint
+        props = {"port_path": port, "model": model, "vendor_id": "1", "product_id": "2",
+                 "serial": model}
+        if hub:
+            props["udev_bdeviceclass"] = "09"
+        return Endpoint("udev", f"/sys/{port}", props)
+
+    def test_the_details_pane_stays_as_it_is_across_updates(self):
+        hub, nic = self.usb("2-1", "hub", True), self.usb("2-1.1", "nic")
+        page = self.plugged([hub, nic])
+        page.tree.get_selection().select_iter(
+            page.store.iter_children(page.store.get_iter_first()))
+
+        def expander():
+            return next(w for card in page.pane.get_children()
+                        for w in card.get_children() if isinstance(w, Gtk.Expander))
+        expander().set_expanded(True)
+        page.update(self.win)                           # an event, a result
+        self.assertTrue(expander().get_expanded())
+        self.win.presence.things = [hub, nic, self.usb("2-3", "mouse")]
+        page.update(self.win)                           # something else plugged in
+        self.assertTrue(expander().get_expanded())
+
+    def test_branches_inside_a_closed_one_come_back_as_they_were(self):
+        page = self.plugged([self.usb("usb2", "root", True), self.usb("2-1", "hub", True),
+                             self.usb("2-1.1", "nic")])
+
+        def path(depth):
+            it = page.store.get_iter_first()
+            for _ in range(depth):
+                it = page.store.iter_children(it)
+            return page.store.get_path(it)
+        page.tree.collapse_row(path(0))
+        page.update(self.win)
+        page.tree.expand_row(path(0), False)            # the user opens the bus again
+        self.assertTrue(page.tree.row_expanded(path(1)))       # its hub as it was: open
+        page.tree.collapse_row(path(1))                 # the user closes the hub
+        page.tree.collapse_row(path(0))
+        page.tree.expand_row(path(0), False)
+        self.assertFalse(page.tree.row_expanded(path(1)))      # closed, as left
+        page.update(self.win)
+        self.assertFalse(page.tree.row_expanded(path(1)))
+
 
 if __name__ == "__main__":
     unittest.main()
