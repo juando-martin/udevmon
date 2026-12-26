@@ -103,7 +103,7 @@ Problems
    with the device, tag or action it is about.
 
 Background service
-   Start, stop, start at login, and the entry in the applications menu.
+   Start, stop and remove, start at login, and the entry in the applications menu.
    **Restart** appears when the service still runs an older udevmon than
    the window, as after an update. It also shows whether the computer has
    what udevmon uses: a systemd user session, udisks2 for drives, and
@@ -112,7 +112,7 @@ Background service
 Help and fonts
 --------------
 
-The **Help** button (the question mark, or F1) opens this page, what is new
+The **Help** menu (the question mark) has this page (also F1), what is new
 in each version, and the place to report a problem. **About udevmon**
 shows the version, and says so when the service runs a different one.
 

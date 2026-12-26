@@ -54,8 +54,8 @@ and after a short pause asks what to do::
 For each thing you pick it asks whether it is a **device** (one particular
 thing) or a **category** (a tag rule for every thing like it), then a
 name, the properties to match on (the strongest is offered first), and
-tags. Nothing is written until you confirm the summary: Enter saves, ``r``
-renames, ``m`` changes the match, ``t`` the tags, ``c`` cancels. ``i3``
+tags. Nothing is written until you confirm the summary: Enter saves (``y`` for a
+device whose match is not strong), ``r`` renames, ``m`` changes the match, ``t`` the tags, ``c`` cancels. ``i3``
 names thing 3 as an *ignored* device in one step, for a hub or card reader
 you never want to react to.
 
@@ -140,8 +140,8 @@ The other options of ``actions add`` set the action's keys: ``--name``,
 ``--cwd``, ``--all-tags``, ``--allow-unnamed`` or ``--named-only``, and
 ``--file`` to write it to a drop-in. :doc:`configuration` explains each.
 
-``udevmon actions set NAME`` changes an action in place: any of those
-options, ``--on EVENTS``, ``--add-device``, ``--remove-device``,
+``udevmon actions set NAME`` changes an action in place: those options
+except ``--name`` and ``--file``, ``--on EVENTS``, ``--add-device``, ``--remove-device``,
 ``--add-tag``, ``--remove-tag``, their ``--no-...`` counterparts, and a new
 command after ``--``. The new action is checked like a new one, and nothing
 is written if it is wrong.
@@ -214,8 +214,8 @@ Checking what will run
    udevmon explain mounted --prop fs_type=ext4 --prop mountpoint=/media/x
 
 ``check`` reads the configuration as the daemon would and reports errors
-(the daemon would refuse it), warnings (weak matches, a program it cannot
-find, a placeholder an event does not have) and notes (choices worth
+(the daemon would refuse it, as for a placeholder an event does not have),
+warnings (weak matches, a program it cannot find) and notes (choices worth
 making on purpose). ``explain`` applies the daemon's rules without running
 anything: which actions would run for each thing, with their commands
 filled in, and which are skipped and why. ``--device`` simulates a named
@@ -347,7 +347,7 @@ Exit status
 2
    A usage error.
 3 to 7
-   ``trigger`` only: the daemon is not running (3), the device is not in
+   ``trigger`` (``status`` has 3 and 7 too): the daemon is not running (3), the device is not in
    its configuration (4), it runs another file than ``--config`` names
    (5), it refused (6: not present, ignored, the event does not fit, or
    paused), or its answer could not be read (7).

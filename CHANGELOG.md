@@ -18,6 +18,14 @@ their pinned version.
 
 ## [Unreleased]
 
+### Fixed
+
+- The manual and the man pages were compared with the program and corrected:
+  examples that failed as written, fields missing from the descriptions of the
+  `--json` output, how an action without a name is called, which commands need
+  tomlkit, and the service's limits (`MemoryMax=100M` counts the programs that
+  actions start; 120 seconds to stop).
+
 ## [0.12.0] - 2026-12-24
 
 ### Added

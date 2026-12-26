@@ -193,7 +193,7 @@ The lookup happens at every event, so a script added later is found without a
 reload.
 A command with a
 .B /
-in it, or that starts with a placeholder, is used as written.
+in it, or a placeholder in its program name, is used as written.
 Without
 .B script_dir
 bare names use the
@@ -312,7 +312,8 @@ it matches every unit of the model.
 or a list of properties you type.
 Neither is strong, so
 .B scan
-asks before saving.
+saves such a device only when you answer
+.BR y .
 .B udevmon present
 marks such a device
 .BR "[medium: no serial, matches the port]" ,
@@ -357,6 +358,7 @@ Rules may use any property except those that change from plug to plug:
 .BR event ,
 .BR device ,
 .BR tag ,
+.BR instance ,
 .BR surprise ,
 and the raw udev properties
 .BR udev_devname ,
@@ -1270,6 +1272,23 @@ other than
 .B any
 or
 .BR all ,
+or used with
+.BR device ,
+an
+.B order
+that is not a whole number, an
+.B enabled
+or
+.B notify_on_failure
+that is not a boolean (the latter also not with
+.BR detach ),
+an
+.B env
+that is not a table of text values or that sets a
+.B UDEVMON_
+name, a
+.B cwd
+that is not a folder's path,
 or a placeholder that is not available for one of its events, including a
 .BI { var_NAME }
 that no device or tag defines;

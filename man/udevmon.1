@@ -158,10 +158,13 @@ prints one object:
 .BR output ,
 .BR attempts ,
 .BR event ,
-.B device
-and
+.BR device ,
 .BR time ,
-in seconds since the epoch).
+in seconds since the epoch, and
+.BR seq ,
+the number of its event), and
+.B message
+when the daemon gave no usable answer.
 .TP
 .B udevmon trigger \fIDEVICE\fR [\fIEVENT\fR] [\fB\-\-wait\fR] [\fB\-\-json\fR]
 Ask the running daemon to run the actions of the named device, which must be
@@ -208,9 +211,13 @@ prints one JSON object instead, also when it fails:
 .BR ignored ,
 .BR wrong\-event ,
 .BR paused ,
-.B bad\-request
-or
-.BR no\-answer ),
+.BR bad\-request ,
+.BR no\-answer ,
+.B not\-run
+(no answer in time, and the request was dropped),
+.B still\-running
+(no answer in time, but the request may yet take effect: do not send it again)
+or another word for a failure in the daemon),
 .BR message ,
 .BR event ,
 .BR device ,
@@ -258,6 +265,23 @@ With
 .B \-\-dest
 it only writes the unit file into that directory and never calls
 .BR systemctl .
+.IP
+The unit sets two limits.
+.B MemoryMax=100M
+is for the daemon and everything its actions start, detached programs too: above
+it they are swapped out, or killed if there is no swap.
+.B TimeoutStopSec=120
+is how long
+.B shutdown
+actions can take.
+To change one, use
+.B systemctl \-\-user edit udevmon
+(for example
+.B MemoryMax=2G
+under
+.BR [Service] ),
+or start a large program with
+.BR "systemd\-run \-\-user \-\-scope" .
 .TP
 .B udevmon service uninstall \fR[\fB\-\-dest \fIDIR\fR]
 Stop and disable the service (so its
@@ -330,9 +354,9 @@ Answer
 .BR i1,3 )
 to save things as ignored devices instead: this skips the device/category
 choice and asks for no tags.
-Press Ctrl+C to leave; the answer
+To leave, answer
 .B q
-at the number prompt cancels the batch, not just one thing.
+at the number prompt, or press Ctrl+C.
 .IP
 A physical stick usually shows up twice, as a USB device and as one or more
 filesystems.
@@ -445,8 +469,11 @@ mapping each event to
 .BR file ,
 .BR dropin ,
 and
-.B command
-with its values filled in, or null with the placeholder that is
+.BR command ,
+.B env
+and
+.B cwd
+with their values filled in, or null with the placeholder that is
 .BR missing )
 and
 .B skips
@@ -501,7 +528,15 @@ or
 and
 .BR dropin ),
 .B files
-(in the order they are read, each with its counts) and the totals.
+(in the order they are read, each with its
+.BR file ,
+.BR dropin ,
+.B owner
+(the program it belongs to, or null) and counts) and the totals
+.BR devices ,
+.B tags
+and
+.BR actions .
 .TP
 .B udevmon apply \fR[\fIFILE\fR] [\fB\-\-dry\-run\fR] [\fB\-\-no\-reload\fR]
 Make several edits as one change.
@@ -560,29 +595,6 @@ status, or when the file was changed by another program meanwhile; your text is
 then kept as
 .IR NAME.edit ,
 which udevmon never reads.
-.B \-\-json
-prints one object instead:
-.BR ok ,
-.BR errors ,
-.B warnings
-and
-.B notes
-(lists of messages),
-.B files
-(in the order they are read, each with its
-.BR file ,
-.B dropin
-and how many
-.BR devices ,
-.B tags
-and
-.B actions
-it defines) and the totals
-.BR devices ,
-.B tags
-and
-.BR actions .
-The exit status is the same.
 .SS "Devices"
 .TP
 .B udevmon devices list \fR[\fB\-\-json\fR]
@@ -653,7 +665,7 @@ and
 and
 .BR props .
 .TP
-.B udevmon devices add \fINAME\fR (\fB\-\-match \fIKEY=VALUE\fR ... | \fB\-\-from\-mountpoint \fIPATH\fR) [\fB\-\-tag \fITAG\fR ...] [\fB\-\-exclude\-tag \fITAG\fR ...] [\fB\-\-var \fINAME=VALUE\fR ...] [\fB\-\-description \fITEXT\fR]
+.B udevmon devices add \fINAME\fR (\fB\-\-match \fIKEY=VALUE\fR ... | \fB\-\-from\-mountpoint \fIPATH\fR) [\fB\-\-tag \fITAG\fR ...] [\fB\-\-exclude\-tag \fITAG\fR ...] [\fB\-\-var \fINAME=VALUE\fR ...] [\fB\-\-description \fITEXT\fR] [\fB\-\-file \fINAME\fR]
 Add a device without scanning.
 .B \-\-match
 is required and can be repeated for several keys; a device match is exact, so
@@ -755,6 +767,7 @@ prints a JSON list with one object per tag:
 .B members
 (devices that carry it),
 .BR actions ,
+.BR vars ,
 .B file
 and
 .B dropin
@@ -766,16 +779,17 @@ Show what a tag contains and which actions use it.
 prints its object as in
 .BR "tags list \-\-json" .
 .TP
-.B udevmon tags add \fINAME\fR [\fB\-\-match \fIKEY=VALUE\fR ...] [\fB\-\-description \fITEXT\fR]
+.B udevmon tags add \fINAME\fR [\fB\-\-match \fIKEY=VALUE\fR ...] [\fB\-\-description \fITEXT\fR] [\fB\-\-file \fINAME\fR]
 Declare a tag, optionally with a rule.
 Repeating a key builds a list meaning \(lqany of\(rq:
 .BR "\-\-match fs_type=ext4 \-\-match fs_type=exfat" .
-Rules cannot use properties that change from plug to plug
-.RB ( mountpoint ,
-.BR devnode ,
-.BR syspath ,
-.B surprise
-and a few raw udev ones).
+Rules cannot use properties that change from plug to plug, such as
+.B mountpoint
+and
+.BR devnode ;
+.BR udevmon.toml (5)
+lists them under
+.BR match .
 In a rule
 .B *
 matches any run of characters and
@@ -833,6 +847,8 @@ included:
 .BR tag_mode ,
 .BR on ,
 .BR run ,
+.BR env ,
+.BR cwd ,
 .BR timeout ,
 .BR allow_unnamed ,
 .BR enabled ,
@@ -861,7 +877,7 @@ for the last two only the daemon can tell, so
 .B program
 is null).
 .TP
-.B udevmon actions add (\-\-device \fINAME\fR ... | \-\-tag \fINAME\fR ...) \fIEVENT\fR[,\fIEVENT\fR...] [\fB\-\-name \fINAME\fR] [\fB\-\-timeout \fISECONDS\fR] [\fB\-\-all\-tags\fR] [\fB\-\-detach\fR] [\fB\-\-lock \fINAME\fR] [\fB\-\-retries \fIN\fR] [\fB\-\-retry\-delay \fISECONDS\fR] [\fB\-\-retry\-backoff \fIFACTOR\fR] [\fB\-\-env \fINAME=VALUE\fR ...] [\fB\-\-cwd \fIDIR\fR] [\fB\-\-order \fIN\fR] [\fB\-\-notify\-on\-failure\fR] [\fB\-\-allow\-unnamed\fR | \fB\-\-named\-only\fR] \-\- \fICOMMAND\fR [\fIARG\fR...]
+.B udevmon actions add (\-\-device \fINAME\fR ... | \-\-tag \fINAME\fR ...) \fIEVENT\fR[,\fIEVENT\fR...] [\fB\-\-name \fINAME\fR] [\fB\-\-timeout \fISECONDS\fR] [\fB\-\-all\-tags\fR] [\fB\-\-detach\fR] [\fB\-\-lock \fINAME\fR] [\fB\-\-retries \fIN\fR] [\fB\-\-retry\-delay \fISECONDS\fR] [\fB\-\-retry\-backoff \fIFACTOR\fR] [\fB\-\-env \fINAME=VALUE\fR ...] [\fB\-\-cwd \fIDIR\fR] [\fB\-\-order \fIN\fR] [\fB\-\-notify\-on\-failure\fR] [\fB\-\-allow\-unnamed\fR | \fB\-\-named\-only\fR] [\fB\-\-file \fINAME\fR] \-\- \fICOMMAND\fR [\fIARG\fR...]
 Add an action.
 Options go before the
 .BR \-\- ;
@@ -925,9 +941,10 @@ and
 .BR \-\-tag )
 choose whether the action also runs for things that match a tag rule but that
 you never named.
-Without a name, the action is called after its first target and its position
-in the file (for example
-.BR backup\-disk\-2 ).
+Without a name, the action is called after its first target and its events
+(for example
+.BR backup\-disk\-mounted ),
+with \-2, \-3 and so on if that name is taken.
 .TP
 .B udevmon actions remove \fINAME\fR
 Remove an action.
@@ -1108,8 +1125,9 @@ the details of the thing selected (serial number, port, UUID ...), to name it
 and choose how to recognise it; devices, tags and actions to change, with an action editor
 that shows the command it would run and tests it; what
 .B check
-reports; and the background service (start, stop, start at login).
-Its Help button opens the user guide (also F1) and shows the version;
+reports; and the background service (start, stop and remove, start at login).
+Its Help menu has the user guide (also F1), what is new, where to report a
+problem, and the version;
 .B Fonts
 in its menu chooses its fonts.
 It needs GTK 3 and its GObject introspection data
@@ -1218,9 +1236,9 @@ the command prints
 A daemon that uses another file is left alone.
 .B \-\-no\-reload
 skips this.
-Commands that only add or remove entries do not need
+Commands that only add entries do not need
 .BR tomlkit ;
-commands that change an existing entry do, and say how to install it if it is
+commands that change or remove an entry do, and say how to install it if it is
 missing.
 .IP \(bu 3
 An entry is changed, renamed or removed in the file that defines it, the main
@@ -1292,6 +1310,7 @@ with the old configuration.
 Stop normally: run the
 .B shutdown
 actions, wait for running actions to finish (up to their timeouts) and exit.
+Under the service systemd waits 120 seconds at most.
 .PP
 Shutdown actions do not run after
 .B SIGKILL
@@ -1364,13 +1383,18 @@ for fish
 .SH ENVIRONMENT
 .TP
 .B XDG_CONFIG_HOME
-Base of the configuration and systemd unit directories.
+Base of the configuration and systemd unit directories, of
+.I gui.ini
+and of the completion script for fish.
 .TP
 .B XDG_DATA_HOME
-Base of the completion script directory.
+Base of the completion script directory and of the entry in the applications
+menu
+.RB ( "gui install" ).
 .TP
 .B XDG_RUNTIME_DIR
-Where the lock and pause files are kept.
+Where the lock file, the control socket, the pause file and the state folders
+are kept.
 .TP
 .BR VISUAL ", " EDITOR
 The editor of
@@ -1524,7 +1548,7 @@ Rule values are strings, lists of them, or patterns with
 and
 .BR ? ;
 there are no regular expressions.
-Variables belong to devices, not to tags.
+A tag's variables are only defaults: a device's own value goes first.
 .SH BUGS
 None known beyond the limitations above.
 .SH SEE ALSO

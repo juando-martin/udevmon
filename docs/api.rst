@@ -5,7 +5,7 @@ udevmon is preliminary (0.x) and keeps no backwards compatibility yet:
 formats and names change in place, without aliases or migration, and the
 changelog records each change. A change to a provisional interface that can
 break a caller is listed under **Changed (incompatible)**: pin a range such
-as ``udevmon>=0.9,<0.10``, and read that section before raising it.
+as ``udevmon>=0.12,<0.13``, and read that section before raising it.
 
 Provisional (meant for integration, may still change)
 -----------------------------------------------------

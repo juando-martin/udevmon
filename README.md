@@ -146,9 +146,10 @@ man udevmon
 man udevmon.toml
 ```
 
-pipx and a user install put them in `~/.local/share/man`, which `man` finds
-when `~/.local/bin` is on your `PATH`. A virtual environment keeps them in
-its own `share/man`. From a source checkout, read them without
+A user install (`pip install --user`) puts them in `~/.local/share/man`, which
+`man` finds when `~/.local/bin` is on your `PATH`; newer versions of pipx link
+them there too. A virtual environment keeps them in its own `share/man`: read
+them with `man -l VENV/share/man/man1/udevmon.1`. From a source checkout, read them without
 installing: `man -l man/udevmon.1` and `man -l man/udevmon.toml.5`.
 
 ### Uninstalling
@@ -402,7 +403,8 @@ Notes:
   between (`mounted`, `unmounted`, `mounted` again) ends the repeat.
 - `shutdown` actions run when udevmon receives a normal stop signal
   (`systemctl --user stop`, Ctrl+C, logout). The daemon waits for them to
-  finish, up to each action's `timeout`. They do **not** run if udevmon is
+  finish, up to each action's `timeout` (and 120 seconds in all under the
+  service). They do **not** run if udevmon is
   killed hard (`kill -9`), crashes, or the machine loses power.
 - `startup` fires for *every* matching present device each time the daemon
   starts, including after `systemctl --user restart`. A configuration reload
@@ -446,8 +448,8 @@ On both kinds, added by udevmon itself:
 how strongly each could be matched.
 
 Values are compared without regard to capitals (`fs_label = "backup"` matches a
-drive labelled `BACKUP`), but otherwise exactly: no wildcards, and a thing that
-lacks the property never matches.
+drive labelled `BACKUP`), but otherwise exactly, and a thing that lacks the property
+never matches. Only tag rules know the wildcards `*` and `?`.
 
 ### Match strength
 
@@ -471,7 +473,7 @@ Some devices, YubiKeys for one, report no serial number, so nothing tells one un
 from another. When you name one with `scan` there is no pre-selected answer:
 
 ```
-This device has no serial number, so nothing identifies
+This thing has no serial number, so nothing identifies
 this particular unit. Choose what to match on:
   1) this model, in this port only   (vendor_id, product_id, port_path)
   2) this model, in any port         (vendor_id, product_id)
@@ -482,7 +484,7 @@ Neither choice identifies the unit. **1** ties the device to that USB port: anot
 unit of the same model in that port matches too, and the device stops matching in
 another port or behind a hub. **2** matches every unit of the model, in any port.
 Pick the one that fits how the device is used, or type your own list. Both are
-below strong, so `scan` asks before saving.
+below strong, so `scan` saves such a device only when you answer `y`.
 
 `udevmon present` marks these devices `[medium: no serial, matches the port]`, and
 `udevmon check` notes any device or tag rule that uses `port_path`, so a rule that
@@ -560,8 +562,8 @@ An action with several tags runs when the thing has **any** of them. To require
 **all** of them, say so:
 
 ```
-udevmon actions add --tag backup --tag offsite --all-tags mounted -- \
-  ~/bin/copy.sh "{mountpoint}"
+udevmon actions add --name copy --tag backup --tag offsite \
+  --all-tags mounted -- ~/bin/copy.sh "{mountpoint}"
 udevmon actions set copy --all-tags     # or --any-tags for the default
 ```
 
@@ -684,7 +686,8 @@ fourth drive is one more device; the action never changes.
 
 ```
 udevmon devices add music --match fs_uuid=7B10-44E0 --var dest=/srv/m
-udevmon devices set music --var keep=14 --unset-var old
+udevmon devices set music --var keep=14
+udevmon devices set music --unset-var keep
 ```
 
 `--var NAME=VALUE` sets (or changes) a variable and keeps the others; use it
@@ -711,7 +714,8 @@ more than once for several. Names are lowercase letters, digits and `_`.
   no device or tag defines at all (usually a typo).
 - The values are yours, not the hardware's, so unlike a label or serial number
   they count as safe in the checks for `allow_unnamed` actions.
-- When a thing matches several devices, the first one's variables are used.
+- When a thing matches several devices, an action uses the variables of the first
+  one that it applies to.
 - `devices show` lists them, and `explain` shows the command with them filled in.
 
 ## The graphical interface (preview)
@@ -748,13 +752,13 @@ The window covers the everyday work without a terminal or the file:
   not use it (inside single quotes, say) and says why. **Test now** runs a
   device's saved actions through the daemon. Timeouts, retries, locks,
   order, detach, folder and environment are under **Advanced**.
-- **Background service:** start, stop, start at login, the menu entry, and
+- **Background service:** start, stop and remove, start at login, the menu entry, and
   **Restart** when the service still runs an older udevmon after an update.
 
-Its **Help** button (the question mark, or F1 for the guide) opens the
-[GUI's page of the online manual](https://udevmon.readthedocs.io/en/stable/gui.html),
-which walks through the screens, what is new, and the issue tracker; **About udevmon** there
-shows the version, and says so when the background service still runs an
+Its **Help** menu (the question mark) has the
+[GUI's page of the online manual](https://udevmon.readthedocs.io/en/stable/gui.html)
+(also F1), which walks through the screens, what is new, and the issue tracker;
+**About udevmon** there shows the version, and says so when the background service still runs an
 older one (restart it after an update). When the running service speaks
 a protocol the window does not, the window says so instead of failing.
 
@@ -784,7 +788,7 @@ udevmon explain                     # everything plugged in now
 udevmon explain mounted             # only what "mounted" would do
 udevmon explain connected --device stick
 udevmon explain mounted --prop fs_type=ext4 \
-  --prop mountpoint=/media/x
+  --prop mountpoint=/mnt/x
 ```
 
 With `--device NAME` it simulates that named device; `--prop KEY=VALUE` adds
@@ -793,12 +797,12 @@ without owning one. Only the properties you give are known. The output looks
 like this:
 
 ```
-Filesystem X (ext4) at /media/x   unnamed   tags: storage
+Simulated thing (fs_type=ext4  mountpoint=/mnt/x)   unnamed   tags: storage
   mounted       runs 'open' (tag storage, unnamed)
-                  notify-send 'mounted /media/x'
+                  notify-send 'mounted /mnt/x'
   mounted       skips 'closed': an unnamed thing, and the action
                 does not set allow_unnamed = true
-  nothing to run for: unmounted, startup, shutdown
+  nothing to run for: unmounted, removed, startup, shutdown
 ```
 
 Things that match no device and no tag are left out (a count says how many);
@@ -1204,8 +1208,9 @@ file and replaces or deletes it whole, without touching your `config.toml`.
   folder), so a script finds the files next to it; it is not set for a bare
   name left to `PATH`.
 - Graphical programs work under the service too. For every action udevmon
-  looks up your desktop session's `DISPLAY`, `WAYLAND_DISPLAY`, `XAUTHORITY`
-  and `DBUS_SESSION_BUS_ADDRESS`: from systemd's environment for your user,
+  looks up your desktop session's `DISPLAY`, `WAYLAND_DISPLAY`, `XAUTHORITY`,
+  `DBUS_SESSION_BUS_ADDRESS`, `XDG_SESSION_TYPE`, `XDG_CURRENT_DESKTOP`,
+  `XDG_SESSION_DESKTOP` and `DESKTOP_SESSION`: from systemd's environment for your user,
   or, if your desktop never put them there, from one of your own running
   programs. If the service started at the very beginning of your login, before
   the desktop has a display, an action waits for it (up to 30 seconds). So it
@@ -1738,8 +1743,8 @@ change is in the changelog):
 - what an action receives: placeholders, the `UDEVMON_*` environment
   variables and the state folder;
 - the `--json` output of `present`, `devices list|show|identify`,
-  `tags list|show`, `actions list`, `check`, `explain`, `trigger` and
-  `version`; every entry of the configuration says which `file` defines it
+  `tags list|show`, `actions list`, `check`, `explain`, `trigger`, `status`
+  and `version`; every entry of the configuration says which `file` defines it
   and, for a drop-in, its `dropin` name (what `--file` takes), and every
   finding of `check --json` (in `findings`) the entries it concerns, so a
   program can pick out the ones about its own drop-in;
@@ -1752,7 +1757,7 @@ and a name is never reused. To see what an edit would do first, add
 
 While udevmon is 0.x, any minor release may change this interface; each such
 change is listed under **Changed (incompatible)** in the changelog, so pin a
-range such as `udevmon>=0.9,<0.10` and read that section before raising it.
+range such as `udevmon>=0.12,<0.13` and read that section before raising it.
 
 A program's own tests can run udevmon apart from the user's: with
 `XDG_CONFIG_HOME` and `XDG_RUNTIME_DIR` pointing at private folders, a
