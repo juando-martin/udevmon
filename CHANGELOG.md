@@ -18,6 +18,8 @@ their pinned version.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-26
+
 ### Changed
 
 - The service may use 1 GB of memory instead of 100 MB. The limit counts every
