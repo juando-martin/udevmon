@@ -1050,7 +1050,7 @@ always exits 0. It imports neither `gi` nor `pyudev`.
 
 `service install` writes `~/.config/systemd/user/udevmon.service`
 (`Type=simple`, `Restart=on-failure`, `ExecStart=<this program> run`,
-`ExecReload=… reload`, `MemoryMax=100M`, `TimeoutStopSec=120` so `shutdown` actions can finish), then `systemctl --user daemon-reload`;
+`ExecReload=… reload`, `MemoryMax=1G` with `MemorySwapMax=0` for the daemon and all that its actions start, so that a program that takes ever more memory cannot use up the computer's, `OOMPolicy=continue` so that the service goes on when the kernel ends that program, `TimeoutStopSec=120` so `shutdown` actions can finish), then `systemctl --user daemon-reload`;
 `--now` also runs `enable --now`. The command line is written in systemd's own
 quoting (each word in double quotes, `%` as `%%`, `$` in an argument as `$$`), and
 `--config` as an absolute path; a program path with `"` or `\` in it, which systemd

@@ -18,13 +18,20 @@ their pinned version.
 
 ## [Unreleased]
 
+### Changed
+
+- The service may use 1 GB of memory instead of 100 MB. The limit counts every
+  program that an action starts, so a larger one was swapped out or killed, and
+  the whole service was stopped with it. Now nothing of it goes to the swap,
+  and the service goes on when the kernel ends a program that uses too much. Run
+  `udevmon service install` again to get the new unit.
+
 ### Fixed
 
 - The manual and the man pages were compared with the program and corrected:
   examples that failed as written, fields missing from the descriptions of the
   `--json` output, how an action without a name is called, which commands need
-  tomlkit, and the service's limits (`MemoryMax=100M` counts the programs that
-  actions start; 120 seconds to stop).
+  tomlkit, and the service's limits.
 
 ## [0.12.0] - 2026-12-24
 

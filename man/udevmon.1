@@ -267,9 +267,13 @@ it only writes the unit file into that directory and never calls
 .BR systemctl .
 .IP
 The unit sets two limits.
-.B MemoryMax=100M
-is for the daemon and everything its actions start, detached programs too: above
-it they are swapped out, or killed if there is no swap.
+.B MemoryMax=1G
+is for the daemon and everything its actions start together, detached programs
+too, so that a program that takes ever more memory cannot use up the
+computer's.
+Above it the kernel ends one process, as a rule the largest, and the service
+goes on (systemd restarts it if that was udevmon itself); none of them is
+swapped out.
 .B TimeoutStopSec=120
 is how long
 .B shutdown
@@ -277,7 +281,7 @@ actions can take.
 To change one, use
 .B systemctl \-\-user edit udevmon
 (for example
-.B MemoryMax=2G
+.B MemoryMax=4G
 under
 .BR [Service] ),
 or start a large program with

@@ -30,6 +30,11 @@ class ServiceTests(unittest.TestCase):
         stack.enter_context(mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": self.tmp.name}))
         stack.enter_context(mock.patch("udevmon.service.subprocess.run", self.fake_run))
 
+    def test_a_program_that_uses_too_much_memory_does_not_end_the_service(self):
+        lines = service.UNIT.split("[Service]")[1].split("[Install]")[0].splitlines()
+        for setting in ("MemoryMax=1G", "MemorySwapMax=0", "OOMPolicy=continue"):
+            self.assertIn(setting, lines)
+
     def test_install_then_uninstall_a_file_only(self):
         with mock.patch("udevmon.service.subprocess.run", self.fake_run):
             unit = service.install(self.dir, now=True)

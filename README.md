@@ -715,7 +715,7 @@ more than once for several. Names are lowercase letters, digits and `_`.
 - The values are yours, not the hardware's, so unlike a label or serial number
   they count as safe in the checks for `allow_unnamed` actions.
 - When a thing matches several devices, an action uses the variables of the first
-  one that it applies to.
+  one: of those it lists, or of all of them if it is for a tag.
 - `devices show` lists them, and `explain` shows the command with them filled in.
 
 ## The graphical interface (preview)

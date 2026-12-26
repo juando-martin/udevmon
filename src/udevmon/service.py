@@ -10,7 +10,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-#: The systemd user unit ``service install`` writes (``{exe}`` is filled in).
+#: The systemd user unit ``service install`` writes (``{exe}`` is filled in). The memory
+#: limit counts what the actions start too: a program that takes ever more memory is ended
+#: before the computer runs out of it (it may not fill the swap either). The kernel picks the
+#: largest process; the service goes on, or is restarted if it was udevmon itself.
 UNIT = """\
 [Unit]
 Description=udevmon: run actions on USB / mount events
@@ -21,7 +24,9 @@ ExecStart={exe} run
 ExecReload={exe} reload
 Restart=on-failure
 RestartSec=3
-MemoryMax=100M
+MemoryMax=1G
+MemorySwapMax=0
+OOMPolicy=continue
 TimeoutStopSec=120
 
 [Install]

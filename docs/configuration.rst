@@ -382,7 +382,8 @@ it lists them). A device that lacks the value is skipped with an error,
 never run with an empty one. ``check`` warns about every device an action
 can reach that lacks a variable it uses, and rejects a variable no device
 or tag defines. When a thing matches several devices, an action
-uses the values of the first one that it applies to.
+uses the values of the first one: of those it lists, or of all of them if it is
+for a tag.
 
 State between events
 --------------------
